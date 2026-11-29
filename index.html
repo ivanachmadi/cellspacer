@@ -6,12 +6,13 @@
     <meta name="theme-color" content="#102d32" />
     <meta name="description" content="A shared production counting board for MLA and EMA cell spacer benches." />
     <title>Cell spacer · Production board</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=20261129-1" />
+    <link rel="stylesheet" href="styles.css?v=20261129-2" />
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="app.js?v=20261129-1" defer></script>
+    <script src="app.js?v=20261129-2" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -105,8 +106,7 @@
             <div class="shift-summary-chip" id="shiftHours">8 hours <span>·</span> Hour 5 break</div>
           </div>
           <div class="shift-meta">
-            <div class="current-clock" aria-label="Current local date and time">
-              <span class="current-clock-label">LOCAL DATE &amp; TIME</span>
+            <div class="current-clock" aria-label="Current date and time">
               <time id="currentDateTime" aria-live="off"></time>
             </div>
             <div class="shift-team-chip team-green" id="shiftTeam" aria-label="Green shift"><span class="shift-team-dot" aria-hidden="true"></span><span id="shiftTeamLabel">Green Shift</span></div>
@@ -125,15 +125,15 @@
           <article class="metric-card">
             <div class="metric-top"><span class="metric-label"><i class="legend-dot mla-dot"></i> MLA SHIFT TOTAL</span><span class="metric-icon mla-icon"><span>M</span></span></div>
             <div class="metric-value"><span id="mlaGrandTotal">—</span><small>parts</small></div>
-            <div class="metric-foot" id="mlaBenchStatus">18 benches</div>
+            <div class="metric-foot" id="mlaBenchStatus">16 benches</div>
           </article>
           <article class="metric-card">
             <div class="metric-top"><span class="metric-label"><i class="legend-dot ema-dot"></i> EMA SHIFT TOTAL</span><span class="metric-icon ema-icon"><span>E</span></span></div>
             <div class="metric-value"><span id="emaGrandTotal">—</span><small>parts</small></div>
-            <div class="metric-foot" id="emaBenchStatus">4 benches</div>
+            <div class="metric-foot" id="emaBenchStatus">6 benches</div>
           </article>
           <article class="metric-card metric-target">
-            <div class="metric-top"><span class="metric-label">SHIFT TARGET ATTAINMENT</span><span class="metric-icon target-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2" /></svg></span></div>
+            <div class="metric-top"><span class="metric-label">SHIFT PERFORMANCE</span><span class="metric-icon target-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2" /></svg></span></div>
             <div class="metric-value attainment-value" id="shiftAttainment" data-level="red" aria-live="polite">0%</div>
             <div class="metric-foot" id="attainmentDetail">0 of 0 target parts · 0 entered hours</div>
             <div class="bench-average-wrap">
@@ -156,11 +156,11 @@
           </div>
           <div class="task-staffing-grid">
             <div class="task-staffing-item">
-              <div class="task-identity"><span class="task-name">Firewall</span><input class="operator-note task-operator-note" type="text" autocomplete="off" placeholder="Operator names" data-note-key="task:firewall" data-note-label="Firewall" aria-label="Operator names for Firewall" /></div>
-              <div class="operator-stepper" aria-label="Firewall operators">
-                <button class="stepper-button" type="button" data-task-step="-1" data-task="firewall" aria-label="Remove one Firewall operator">−</button>
-                <input class="task-count-input" type="number" min="0" max="99" step="1" inputmode="numeric" data-task-count="firewall" aria-label="Number of Firewall operators" value="0" />
-                <button class="stepper-button" type="button" data-task-step="1" data-task="firewall" aria-label="Add one Firewall operator">+</button>
+              <div class="task-identity"><span class="task-name">Indirect</span><input class="operator-note task-operator-note" type="text" autocomplete="off" placeholder="Operator names" data-note-key="task:firewall" data-note-label="Indirect" aria-label="Operator names for Indirect" /></div>
+              <div class="operator-stepper" aria-label="Indirect operators">
+                <button class="stepper-button" type="button" data-task-step="-1" data-task="firewall" aria-label="Remove one Indirect operator">−</button>
+                <input class="task-count-input" type="number" min="0" max="99" step="1" inputmode="numeric" data-task-count="firewall" aria-label="Number of Indirect operators" value="0" />
+                <button class="stepper-button" type="button" data-task-step="1" data-task="firewall" aria-label="Add one Indirect operator">+</button>
               </div>
             </div>
             <div class="task-staffing-item">
@@ -194,21 +194,23 @@
           <div class="board-title-row">
             <div>
               <h2>Hourly production</h2>
-              <p>Enter each bench count. Blue meets target; red is under target.</p>
+              <p>Enter counts and use each bench’s type and code controls to rename or move it between MLA and EMA for this shift.</p>
             </div>
             <div class="board-legend" aria-label="Count status legend">
-              <span><i class="legend-dot on-target"></i> On target</span>
-              <span><i class="legend-dot under-target"></i> Under target</span>
-              <span><i class="legend-dot not-entered"></i> Not entered</span>
+              <span><i class="legend-dot top-performer"></i> Top in product</span>
+              <span><i class="legend-dot on-target"></i> ≥100%</span>
+              <span><i class="legend-dot near-target"></i> ≥90%</span>
+              <span><i class="legend-dot under-target"></i> &lt;90%</span>
+              <span><i class="legend-dot not-entered"></i> No data</span>
             </div>
           </div>
           <div class="board-tools">
             <div class="product-filters" role="tablist" aria-label="Filter product">
               <button type="button" class="filter-button active" data-filter="ALL" role="tab" aria-selected="true">All benches <span id="allBenchCount">22</span></button>
-              <button type="button" class="filter-button" data-filter="MLA" role="tab" aria-selected="false">MLA <span>18</span></button>
-              <button type="button" class="filter-button" data-filter="EMA" role="tab" aria-selected="false">EMA <span>4</span></button>
+              <button type="button" class="filter-button" data-filter="MLA" role="tab" aria-selected="false">MLA <span id="mlaBenchCount">16</span></button>
+              <button type="button" class="filter-button" data-filter="EMA" role="tab" aria-selected="false">EMA <span id="emaBenchCount">6</span></button>
             </div>
-            <div class="completion-note" id="completionNote"><span class="completion-check">✓</span> <span>Enter every active hour to unlock shift totals</span></div>
+            <div class="completion-note" id="completionNote"><span class="completion-check">✓</span> <span>Complete every active hour to unlock final shift totals</span></div>
           </div>
 
           <div class="desktop-board-wrap">
@@ -221,10 +223,15 @@
           </div>
         </section>
 
+        <section class="shift-notes" aria-label="Optional shift notes">
+          <label for="shiftNotes">SHIFT NOTES (OPTIONAL)</label>
+          <textarea id="shiftNotes" rows="2" maxlength="500" placeholder="Add a short note for this shift…"></textarea>
+        </section>
+
         <section class="finalize-bar" id="finalizeBar">
           <div class="finalize-copy">
             <span class="finalize-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7" /></svg></span>
-            <div><strong id="finalizeTitle">Ready when all counts are in</strong><p id="finalizeMessage">Complete the active benches to see shift totals and save this shift.</p></div>
+            <div><strong id="finalizeTitle">Ready when all counts are in</strong><p id="finalizeMessage">Complete all active hourly counts to unlock final shift totals and save this shift.</p></div>
           </div>
           <button class="button button-primary" id="finalizeButton" type="button" disabled>Finalize shift <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6" /></svg></button>
         </section>
