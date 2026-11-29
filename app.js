@@ -372,6 +372,25 @@
     return `${String(hour).padStart(2, "0")}:00`;
   }
 
+  function updateCurrentDateTime() {
+    const clock = el("currentDateTime");
+    if (!clock) return;
+    const now = new Date();
+    clock.dateTime = now.toISOString();
+    const date = new Intl.DateTimeFormat("en-GB", {
+      weekday: "short",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(now);
+    const time = new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(now);
+    clock.textContent = `${date} · ${time}`;
+  }
+
   function shiftId(dateText, shiftName) {
     return `${dateText}_${shiftName}`;
   }
@@ -543,7 +562,13 @@
     }
     if (!isFuture) return true;
 
-    const proceed = window.confirm("You are about to enter values for a future production date/shift that is not current. Are you sure?");
+    const displayDate = new Intl.DateTimeFormat("en-GB", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }).format(new Date(`${dateText}T12:00:00`));
+    const proceed = window.confirm(`You're about to enter values for ${shiftName} on ${displayDate}, a production shift that has not started yet. Are you sure?\n\nChoose OK to continue or Cancel to return to today's date and current shift.`);
     if (proceed) return true;
 
     const currentShift = shiftForNow(today, now);
@@ -1850,6 +1875,9 @@
   async function start() {
     setupEvents();
     refreshDeviceLabel();
+    updateCurrentDateTime();
+    window.setInterval(updateCurrentDateTime, 15000);
+    document.addEventListener("visibilitychange", updateCurrentDateTime);
     const linkedConfig = configFromHash();
     const config = linkedConfig || state.config;
     const today = localDateString();
