@@ -293,11 +293,13 @@ h1 { font: 800 30px/1.1 "Manrope", sans-serif; letter-spacing: -.04em; margin-bo
 .count-input::-webkit-outer-spin-button, .count-input::-webkit-inner-spin-button { margin: 0; appearance: none; }
 .count-input:focus { border-color: #7db9b1; box-shadow: 0 0 0 2px #def0ec; }
 .count-input.is-target { border-color: #86b8d8; color: #1f69a6; background: #e7f3fb; }
+.count-input.is-amber { border-color: #d6b66a; color: #8b6318; background: #fbf4e3; }
 .count-input.is-under { border-color: #e1a19e; color: #b63c42; background: #fff0ef; }
 .count-input:disabled { opacity: 1; cursor: not-allowed; color: #a7b4b1; background: #f3f6f5; }
 .count-input:disabled.is-target { border-color: #a6cce6; color: #1f69a6; background: #e7f3fb; font-weight: 800; -webkit-text-fill-color: #1f69a6; }
+.count-input:disabled.is-amber { border-color: #d6b66a; color: #8b6318; background: #fbf4e3; font-weight: 800; -webkit-text-fill-color: #8b6318; }
 .count-input:disabled.is-under { border-color: #e1a19e; color: #b63c42; background: #fff0ef; font-weight: 800; -webkit-text-fill-color: #b63c42; }
-.bench-row.off-shift .count-input:disabled.is-target, .bench-row.off-shift .count-input:disabled.is-under { border-color: #d5ddda; color: #85918e; background: #e3e8e6; -webkit-text-fill-color: #85918e; }
+.bench-row.off-shift .count-input:disabled.is-target, .bench-row.off-shift .count-input:disabled.is-amber, .bench-row.off-shift .count-input:disabled.is-under { border-color: #d5ddda; color: #85918e; background: #e3e8e6; -webkit-text-fill-color: #85918e; }
 .hour-off-button { display: grid; place-items: center; width: 18px; height: 24px; border: 0; border-radius: 4px; padding: 0; color: #a0afac; background: transparent; font-size: 13px; font-weight: 600; }
 .hour-off-button:hover { color: #986f42; background: #f8f3e9; }
 .hour-off-button.is-off { color: #9c7541; background: #f8f1e4; font-size: 7px; font-weight: 800; }

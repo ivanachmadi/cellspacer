@@ -746,7 +746,9 @@
 
   function countClass(shift, bench, index, count) {
     if (count === null || count === undefined || count === "") return "";
-    return Number(count) >= goalFor(shift, bench, index) ? "is-target" : "is-under";
+    const attainment = Number(count) / goalFor(shift, bench, index) * 100;
+    if (attainment >= 100) return "is-target";
+    return attainment >= 90 ? "is-amber" : "is-under";
   }
 
   function formatNumber(value) {
@@ -1155,7 +1157,7 @@
     for (const input of document.querySelectorAll('[data-action="count"]')) {
       const bench = input.dataset.bench;
       const index = Number(input.dataset.hour);
-      input.classList.remove("is-target", "is-under");
+      input.classList.remove("is-target", "is-amber", "is-under");
       const statusClass = countClass(shift, bench, index, shift.entries[bench][index]);
       if (statusClass) input.classList.add(statusClass);
       const value = shift.entries[bench][index];
