@@ -130,9 +130,12 @@ h1 { font: 800 30px/1.1 "Manrope", sans-serif; letter-spacing: -.04em; margin-bo
 .export-wrap { position: relative; }
 .export-menu { position: absolute; z-index: 8; top: calc(100% + 6px); right: 0; width: 196px; padding: 5px; border: 1px solid var(--line-strong); border-radius: 8px; background: white; box-shadow: 0 10px 24px #163b3819; }
 .export-menu[hidden] { display: none; }
-.export-menu button { display: flex; align-items: flex-start; flex-direction: column; width: 100%; gap: 3px; border: 0; border-radius: 5px; padding: 9px; color: #45635f; background: transparent; text-align: left; font-size: 11px; font-weight: 700; }
+.export-menu button { display: flex; align-items: center; flex-direction: row; width: 100%; min-height: 46px; gap: 10px; border: 0; border-radius: 5px; padding: 8px 9px; color: #45635f; background: transparent; text-align: left; font-size: 11px; font-weight: 700; }
 .export-menu button:hover { background: #f3f8f6; }
-.export-menu small { color: #93a29f; font-size: 8px; font-weight: 500; }
+.export-menu button > span { display: flex; flex-direction: column; gap: 2px; }
+.export-menu button strong { color: #45635f; font-size: 11px; font-weight: 700; }
+.export-menu button small { color: #93a29f; font-size: 9px; font-weight: 500; }
+.export-option-icon { flex: 0 0 17px; width: 17px; height: 17px; color: #64817a; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .share-button { min-height: 31px; padding: 0 10px; border-color: #d6e4e0; color: #45736d; background: #fff; font-size: 10px; }
 .share-button:hover { color: var(--teal); background: #f1f8f5; }
 .share-button svg { width: 14px; height: 14px; }
