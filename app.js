@@ -1836,7 +1836,7 @@
     const subtotalHeight = 43;
     const tableHeight = headerHeight + orderedBenches.length * rowHeight + PRODUCTS.length * subtotalHeight;
     const height = tableY + tableHeight + 48;
-    const width = Math.round(height * 3 / 4);
+    const width = Math.round(height * 4 / 3);
     const contentWidth = width - margin * 2;
     const benchWidth = contentWidth * 0.22;
     const totalWidth = contentWidth * 0.16;
