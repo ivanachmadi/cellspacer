@@ -12,7 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css?v=20261201-1" />
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="app.js?v=20261201-1" defer></script>
+    <script type="module" src="app.js?v=20261201-2"></script>
   </head>
   <body>
     <div class="app-shell">
@@ -264,7 +264,7 @@
         <label for="supabaseKey">Anon / publishable key</label>
         <input id="supabaseKey" type="password" placeholder="sb_publishable_… or anon key" autocomplete="off" />
       </div>
-      <div class="modal-note"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 9v4M10 6.5v.01" /></svg><span>Use the public anon/publishable key only. Existing boards need the <code>supabase-activity-log.sql</code> migration for shared activity history.</span></div>
+      <div class="modal-note"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 9v4M10 6.5v.01" /></svg><span>Use the public anon/publishable key only. Existing boards need the <code>supabase/migrations/002_activity_log.sql</code> migration for shared activity history.</span></div>
       <div class="modal-actions">
         <button class="button button-quiet" id="disconnectButton" type="button">Use this device only</button>
         <button class="button button-primary" id="saveConnectionButton" type="button">Connect board</button>
