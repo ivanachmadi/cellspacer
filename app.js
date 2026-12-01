@@ -1827,20 +1827,20 @@
   function drawShiftReport(shift) {
     const schedule = getSchedule(shift.date, shift.shift);
     const orderedBenches = PRODUCTS.flatMap((product) => benchesForProduct(shift, product));
-    const width = 1800;
     const margin = 58;
-    const contentWidth = width - margin * 2;
     const metaBottom = 126;
     const legendY = 165;
     const tableY = 210;
     const headerHeight = 58;
-    const rowHeight = 37;
-    const subtotalHeight = 45;
-    const benchWidth = 230;
-    const totalWidth = 190;
-    const hourWidth = (contentWidth - benchWidth - totalWidth) / schedule.hours.length;
+    const rowHeight = 35;
+    const subtotalHeight = 43;
     const tableHeight = headerHeight + orderedBenches.length * rowHeight + PRODUCTS.length * subtotalHeight;
     const height = tableY + tableHeight + 48;
+    const width = Math.round(height * 4 / 3);
+    const contentWidth = width - margin * 2;
+    const benchWidth = 215;
+    const totalWidth = 175;
+    const hourWidth = (contentWidth - benchWidth - totalWidth) / schedule.hours.length;
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
