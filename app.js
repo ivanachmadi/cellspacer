@@ -1803,6 +1803,261 @@
     return `cell-spacer-${shift.date}-${shift.shift.toLowerCase()}.csv`;
   }
 
+  function reportCountLevel(count, target) {
+    const attainment = Number(count) / target * 100;
+    if (attainment >= 100) return "blue";
+    return attainment >= 90 ? "amber" : "red";
+  }
+
+  function drawRoundedRect(context, x, y, width, height, radius) {
+    const r = Math.min(radius, width / 2, height / 2);
+    context.beginPath();
+    context.moveTo(x + r, y);
+    context.lineTo(x + width - r, y);
+    context.quadraticCurveTo(x + width, y, x + width, y + r);
+    context.lineTo(x + width, y + height - r);
+    context.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+    context.lineTo(x + r, y + height);
+    context.quadraticCurveTo(x, y + height, x, y + height - r);
+    context.lineTo(x, y + r);
+    context.quadraticCurveTo(x, y, x + r, y);
+    context.closePath();
+  }
+
+  function drawShiftReport(shift) {
+    const schedule = getSchedule(shift.date, shift.shift);
+    const orderedBenches = PRODUCTS.flatMap((product) => benchesForProduct(shift, product));
+    const width = 1800;
+    const margin = 58;
+    const contentWidth = width - margin * 2;
+    const metaBottom = 126;
+    const legendY = 165;
+    const tableY = 210;
+    const headerHeight = 58;
+    const rowHeight = 37;
+    const subtotalHeight = 45;
+    const benchWidth = 230;
+    const totalWidth = 190;
+    const hourWidth = (contentWidth - benchWidth - totalWidth) / schedule.hours.length;
+    const tableHeight = headerHeight + orderedBenches.length * rowHeight + PRODUCTS.length * subtotalHeight;
+    const height = tableY + tableHeight + 48;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) throw new Error("Could not create the report image.");
+
+    const palette = {
+      blue: { fill: "#e7f3fb", border: "#4f91c7", text: "#1f69a6" },
+      amber: { fill: "#fff0bd", border: "#c68a00", text: "#765000" },
+      red: { fill: "#ffe6e5", border: "#d36a6a", text: "#a52e35" },
+    };
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, width, height);
+
+    const date = new Date(`${shift.date}T12:00:00`);
+    const dateLabel = new Intl.DateTimeFormat("en-GB", {
+      weekday: "long", day: "2-digit", month: "short", year: "numeric",
+    }).format(date);
+    const team = shiftTeamName(shift.date, shift.shift);
+    const teamColors = { Red: "#b44145", Blue: "#3176a8", Green: "#28815e" };
+    context.textBaseline = "alphabetic";
+    context.fillStyle = "#81918d";
+    context.font = "700 15px 'Segoe UI', Arial, sans-serif";
+    context.fillText("PRODUCTION DATE", margin, 43);
+    context.fillText("SHIFT", margin + 920, 43);
+    context.fillText("SHIFT TEAM", margin + 1210, 43);
+    context.fillStyle = "#2d4b49";
+    context.font = "700 27px 'Segoe UI', Arial, sans-serif";
+    context.fillText(dateLabel, margin, 82);
+    context.fillText(shift.shift, margin + 920, 82);
+    context.beginPath();
+    context.arc(margin + 1217, 73, 8, 0, Math.PI * 2);
+    context.fillStyle = teamColors[team] || "#526b67";
+    context.fill();
+    context.fillStyle = teamColors[team] || "#526b67";
+    context.fillText(team, margin + 1235, 82);
+    context.strokeStyle = "#d9e2df";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(margin, metaBottom);
+    context.lineTo(width - margin, metaBottom);
+    context.stroke();
+
+    const legend = [
+      { label: "≥100% target", level: "blue" },
+      { label: "90–99%", level: "amber" },
+      { label: "<90%", level: "red" },
+    ];
+    let legendX = margin;
+    context.textBaseline = "middle";
+    context.font = "600 17px 'Segoe UI', Arial, sans-serif";
+    for (const item of legend) {
+      const colors = palette[item.level];
+      drawRoundedRect(context, legendX, legendY - 10, 25, 20, 4);
+      context.fillStyle = colors.fill;
+      context.fill();
+      context.strokeStyle = colors.border;
+      context.lineWidth = 1.5;
+      context.stroke();
+      context.fillStyle = "#637873";
+      context.fillText(item.label, legendX + 34, legendY);
+      legendX += 34 + context.measureText(item.label).width + 34;
+    }
+
+    const columns = [
+      { label: "BENCH", x: margin, width: benchWidth, align: "left" },
+      ...schedule.hours.map((hour) => ({ label: `HOUR ${hour.index + 1}`, hour, x: 0, width: hourWidth, align: "center" })),
+      { label: "SHIFT TOTAL", x: 0, width: totalWidth, align: "center" },
+    ];
+    let columnX = margin + benchWidth;
+    for (let index = 1; index < columns.length - 1; index += 1) {
+      columns[index].x = columnX;
+      columnX += hourWidth;
+    }
+    columns[columns.length - 1].x = margin + benchWidth + schedule.hours.length * hourWidth;
+
+    const drawGridCell = (x, y, cellWidth, cellHeight, fill = "#ffffff") => {
+      context.fillStyle = fill;
+      context.fillRect(x, y, cellWidth, cellHeight);
+      context.strokeStyle = "#dbe3e1";
+      context.lineWidth = 1;
+      context.strokeRect(x + 0.5, y + 0.5, cellWidth, cellHeight);
+    };
+    for (const column of columns) {
+      drawGridCell(column.x, tableY, column.width, headerHeight, "#f0f5f3");
+      context.fillStyle = "#4f6a66";
+      context.textAlign = column.align;
+      context.textBaseline = "middle";
+      if (column.hour?.break) {
+        context.font = "700 17px 'Segoe UI', Arial, sans-serif";
+        context.fillText(column.label, column.x + column.width / 2, tableY + 24);
+        context.font = "500 14px 'Segoe UI', Arial, sans-serif";
+        context.fillStyle = "#8a9a96";
+        context.fillText("BREAK", column.x + column.width / 2, tableY + 43);
+      } else if (column.label === "SHIFT TOTAL") {
+        context.font = "700 16px 'Segoe UI', Arial, sans-serif";
+        context.fillText("SHIFT", column.x + column.width / 2, tableY + 22);
+        context.fillText("TOTAL", column.x + column.width / 2, tableY + 42);
+      } else {
+        context.font = "700 17px 'Segoe UI', Arial, sans-serif";
+        context.fillText(column.label, column.align === "left" ? column.x + 12 : column.x + column.width / 2, tableY + headerHeight / 2);
+      }
+    }
+
+    let rowY = tableY + headerHeight;
+    for (const product of PRODUCTS) {
+      const benches = benchesForProduct(shift, product);
+      let productTotal = 0;
+      for (const bench of benches) {
+        const result = getBenchResult(shift, bench);
+        const inactive = !!shift.inactive[bench];
+        productTotal += inactive ? 0 : result.partialTotal;
+        const rowFill = inactive ? "#edf0ef" : "#ffffff";
+        drawGridCell(margin, rowY, benchWidth, rowHeight, rowFill);
+        context.fillStyle = inactive ? "#75817e" : "#355250";
+        context.font = "700 18px 'Segoe UI', Arial, sans-serif";
+        context.textAlign = "left";
+        context.textBaseline = "middle";
+        context.fillText(getBenchAssignment(shift, bench), margin + 12, rowY + rowHeight / 2);
+
+        let enteredActual = 0;
+        let enteredTarget = 0;
+        for (const hour of schedule.hours) {
+          const x = margin + benchWidth + hour.index * hourWidth;
+          drawGridCell(x, rowY, hourWidth, rowHeight, rowFill);
+          const count = shift.entries[bench][hour.index];
+          if (inactive) continue;
+          if (shift.hourDisabled[bench][hour.index]) {
+            context.fillStyle = "#85918e";
+            context.font = "600 13px 'Segoe UI', Arial, sans-serif";
+            context.textAlign = "center";
+            context.fillText("OFF", x + hourWidth / 2, rowY + rowHeight / 2);
+            continue;
+          }
+          if (count === null || count === undefined || count === "") continue;
+          const numericCount = Number(count);
+          enteredActual += numericCount;
+          enteredTarget += goalFor(shift, bench, hour.index);
+          const level = reportCountLevel(numericCount, goalFor(shift, bench, hour.index));
+          const colors = palette[level];
+          const inset = 6;
+          drawRoundedRect(context, x + inset, rowY + 5, hourWidth - inset * 2, rowHeight - 10, 5);
+          context.fillStyle = colors.fill;
+          context.fill();
+          context.strokeStyle = colors.border;
+          context.lineWidth = 1.5;
+          context.stroke();
+          context.fillStyle = colors.text;
+          context.font = "700 18px 'Segoe UI', Arial, sans-serif";
+          context.textAlign = "center";
+          context.textBaseline = "middle";
+          context.fillText(formatNumber(numericCount), x + hourWidth / 2, rowY + rowHeight / 2);
+        }
+
+        const totalX = margin + benchWidth + schedule.hours.length * hourWidth;
+        drawGridCell(totalX, rowY, totalWidth, rowHeight, rowFill);
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        if (inactive) {
+          context.fillStyle = "#75817e";
+          context.font = "700 14px 'Segoe UI', Arial, sans-serif";
+          context.fillText("OFF", totalX + totalWidth / 2, rowY + rowHeight / 2);
+        } else if (result.done > 0 && enteredTarget > 0) {
+          const level = reportCountLevel(enteredActual, enteredTarget);
+          context.fillStyle = palette[level].text;
+          context.font = "800 19px 'Segoe UI', Arial, sans-serif";
+          context.fillText(formatNumber(result.partialTotal), totalX + totalWidth / 2, rowY + rowHeight / 2);
+        }
+        rowY += rowHeight;
+      }
+
+      const totalX = margin + benchWidth + schedule.hours.length * hourWidth;
+      context.fillStyle = "#f3f8f6";
+      context.fillRect(margin, rowY, contentWidth, subtotalHeight);
+      context.strokeStyle = "#dbe3e1";
+      context.lineWidth = 1;
+      context.strokeRect(margin + 0.5, rowY + 0.5, contentWidth, subtotalHeight);
+      context.fillStyle = "#315e59";
+      context.textAlign = "left";
+      context.textBaseline = "middle";
+      context.font = "800 16px 'Segoe UI', Arial, sans-serif";
+      context.fillText(`${product} SHIFT TOTAL`, margin + 12, rowY + subtotalHeight / 2);
+      context.fillStyle = "#244f4a";
+      context.textAlign = "center";
+      context.font = "800 20px 'Segoe UI', Arial, sans-serif";
+      context.fillText(`${formatNumber(productTotal)} parts`, totalX + totalWidth / 2, rowY + subtotalHeight / 2);
+      rowY += subtotalHeight;
+    }
+    return canvas;
+  }
+
+  async function exportCurrentShiftImage() {
+    const current = activeShift();
+    if (!current) return;
+    const shiftIdToExport = current.id;
+    if (connected) await loadShiftDetails(shiftIdToExport);
+    const shift = state.shifts[shiftIdToExport];
+    if (!shift) throw new Error("The selected shift could not be loaded.");
+    const canvas = drawShiftReport(shift);
+    const blob = await new Promise((resolve, reject) => {
+      if (!canvas.toBlob) {
+        reject(new Error("This browser cannot create a PNG image."));
+        return;
+      }
+      canvas.toBlob((result) => result ? resolve(result) : reject(new Error("The PNG image could not be created.")), "image/png");
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `cell-spacer-${shift.date}-${shift.shift.toLowerCase()}.png`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("Current shift report downloaded as a PNG image.");
+  }
+
   async function exportCurrentShift() {
     const shift = activeShift();
     if (!shift) return;
@@ -2071,6 +2326,16 @@
       const menu = el("exportMenu");
       menu.hidden = !menu.hidden;
       el("exportButton").setAttribute("aria-expanded", String(!menu.hidden));
+    });
+    el("exportImageButton").addEventListener("click", async () => {
+      el("exportMenu").hidden = true;
+      el("exportButton").setAttribute("aria-expanded", "false");
+      try {
+        await exportCurrentShiftImage();
+      } catch (error) {
+        console.error("Could not export shift image", error);
+        showToast("Could not create the shift report image. Check your connection and try again.");
+      }
     });
     el("exportCurrentButton").addEventListener("click", async () => {
       el("exportMenu").hidden = true;
