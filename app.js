@@ -24,6 +24,11 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
   let liveChannel = null;
   let activityChannel = null;
   let connected = false;
+  let sharedBoardReady = false;
+  let liveChannelNeedsReconnect = false;
+  let sharedRefreshPromise = null;
+  let sharedReconnectPromise = null;
+  let lastHiddenAt = null;
   let activityLoading = false;
   let activityOffset = 0;
   let activityHasMore = false;
@@ -1181,8 +1186,60 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     if (state.currentId === id) render();
   }
 
+  function refreshSharedBoardData() {
+    if (!connected || !client || !state.currentId) return Promise.resolve();
+    if (sharedRefreshPromise) return sharedRefreshPromise;
+    const currentId = state.currentId;
+    setSyncState("syncing", "Refreshing live board…");
+    const refresh = (async () => {
+      const [metadataRows, currentRows] = await Promise.all([
+        fetchShiftMetadata(),
+        fetchShiftCells(currentId),
+      ]);
+      mergeRemoteRows(metadataRows || []);
+      mergeRemoteRows(currentRows || []);
+      const shift = state.shifts[currentId];
+      if (shift) {
+        state.loadedShifts[currentId] = true;
+        sessionLoadedShiftIds.add(currentId);
+        await syncLocalShiftCells(shift, currentRows || []);
+        cacheFinalizedShiftPerformance(shift);
+      }
+      saveLocal();
+      if (state.currentId === currentId) render();
+      if (activitySidebarOpen) {
+        startActivityRealtime();
+        loadActivityPage(true);
+      }
+      if (connected && client && !liveChannelNeedsReconnect) setSyncState("online", "Live · all devices");
+    })();
+    sharedRefreshPromise = refresh
+      .catch((error) => {
+        liveChannelNeedsReconnect = true;
+        console.error("Could not refresh the shared board", error);
+        setSyncState("error", "Sync issue · reconnecting…");
+      })
+      .finally(() => { sharedRefreshPromise = null; });
+    return sharedRefreshPromise;
+  }
+
+  function reconnectSharedBoard() {
+    if (!state.config || !navigator.onLine) return Promise.resolve();
+    if (sharedReconnectPromise) return sharedReconnectPromise;
+    sharedReconnectPromise = connectToCloud(state.config)
+      .catch((error) => {
+        console.error("Could not restore the shared board connection", error);
+        stopCloudConnection();
+        setSyncState("error", "Connection lost · tap to reconnect");
+      })
+      .finally(() => { sharedReconnectPromise = null; });
+    return sharedReconnectPromise;
+  }
+
   function stopCloudConnection() {
     connected = false;
+    sharedBoardReady = false;
+    liveChannelNeedsReconnect = false;
     liveChannel?.unsubscribe();
     liveChannel = null;
     activityChannel?.unsubscribe();
@@ -1201,6 +1258,8 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     saveLocal();
     setSyncState("syncing", "Connecting to shared board…");
     connected = false;
+    sharedBoardReady = false;
+    liveChannelNeedsReconnect = false;
     liveChannel?.unsubscribe();
     liveChannel = null;
     activityChannel?.unsubscribe();
@@ -1209,6 +1268,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     client = window.supabase.createClient(config.url, config.key, { auth: { persistSession: false, autoRefreshToken: false } });
     let resolveRealtime;
     let rejectRealtime;
+    let initialSubscriptionComplete = false;
     const realtimeReady = new Promise((resolve, reject) => { resolveRealtime = resolve; rejectRealtime = reject; });
     const realtimeTimer = setTimeout(() => rejectRealtime(new Error("Realtime did not connect. Check that cell_spacer_cells is in the Supabase Realtime publication.")), 12000);
     liveChannel = client.channel("cell-spacer-live-board", { config: { presence: { key: deviceId } } })
@@ -1228,10 +1288,21 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
         if (applied.shift.id === state.currentId) render();
       }).subscribe((status) => {
       if (status === "SUBSCRIBED") {
-        resolveRealtime();
+        liveChannelNeedsReconnect = false;
+        if (!initialSubscriptionComplete) {
+          initialSubscriptionComplete = true;
+          resolveRealtime();
+        }
         if (connected) trackDevicePresence();
+        if (connected && sharedBoardReady) refreshSharedBoardData();
       }
-      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") rejectRealtime(new Error("Realtime could not subscribe. Check the Supabase Realtime publication and table permissions."));
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        if (sharedBoardReady) {
+          liveChannelNeedsReconnect = true;
+          setSyncState("error", "Live connection interrupted · reconnecting…");
+        }
+        else rejectRealtime(new Error("Realtime could not subscribe. Check the Supabase Realtime publication and table permissions."));
+      }
     });
     try {
       await realtimeReady;
@@ -1269,6 +1340,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
       if (pushError) throw new Error(pushError.message);
     }
     await syncLocalShiftCells(state.shifts[activeId], activeRows || []);
+    sharedBoardReady = true;
     setSyncState("online", "Live · all devices");
     el("shareButton").hidden = false;
     render();
@@ -1997,8 +2069,34 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     });
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") {
+        lastHiddenAt = Date.now();
         for (const key of [...pendingCountActivity.keys()]) commitCountActivity(key);
+        return;
       }
+
+      updateCurrentDateTime();
+      if (!state.config) return;
+      if (!navigator.onLine) {
+        liveChannelNeedsReconnect = true;
+        setSyncState("error", "Offline · changes saved on this device");
+        return;
+      }
+
+      const hiddenDuration = lastHiddenAt === null ? 0 : Date.now() - lastHiddenAt;
+      lastHiddenAt = null;
+      if (hiddenDuration >= 15000 || !connected || !sharedBoardReady || liveChannelNeedsReconnect) {
+        reconnectSharedBoard();
+      } else {
+        refreshSharedBoardData();
+      }
+    });
+    window.addEventListener("online", () => {
+      if (state.config) reconnectSharedBoard();
+    });
+    window.addEventListener("offline", () => {
+      if (!state.config) return;
+      liveChannelNeedsReconnect = true;
+      setSyncState("error", "Offline · changes saved on this device");
     });
     document.addEventListener("click", (event) => {
       if (!el("presenceControl").contains(event.target)) closePresence();
@@ -2084,7 +2182,6 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     refreshDeviceLabel();
     updateCurrentDateTime();
     window.setInterval(updateCurrentDateTime, 1000);
-    document.addEventListener("visibilitychange", updateCurrentDateTime);
     const linkedConfig = configFromHash();
     const config = linkedConfig || state.config;
     const today = localDateString();
