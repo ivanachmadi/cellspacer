@@ -430,7 +430,8 @@
   }
 
   function benchesForProduct(shift, product) {
-    return BENCHES.filter((bench) => getBenchProduct(shift, bench) === product);
+    return BENCHES.filter((bench) => getBenchProduct(shift, bench) === product)
+      .sort((a, b) => getBenchSuffix(shift, a).localeCompare(getBenchSuffix(shift, b), "en", { numeric: true, sensitivity: "base" }) || a.localeCompare(b, "en", { numeric: true, sensitivity: "base" }));
   }
 
   function shiftNoteCellId(shift) {
@@ -502,6 +503,7 @@
         finalized: !!shift.finalized,
         createdAt: shift.createdAt,
         rosterVersion: Number(shift.rosterVersion) || 1,
+        performance: getFinalizedShiftPerformance(shift),
         taskOperators: {
           ...Object.fromEntries(VARIABLE_TASKS.map((task) => [task, taskOperatorCount(shift, task)])),
           ...Object.fromEntries(FIXED_TASKS.map((task) => [task.key, fixedTaskIncluded(shift, task.key)])),
@@ -652,6 +654,7 @@
     if (parts[1] === "meta") {
       shift.finalized = !!value.finalized;
       shift.createdAt = value.createdAt || shift.createdAt;
+      shift.savedPerformance = typeof value.performance === "number" && Number.isFinite(value.performance) ? value.performance : null;
       const rosterVersion = Number(value.rosterVersion) || 1;
       if (rosterVersion >= 2 && (Number(shift.rosterVersion) || 1) < 2) {
         shift.benchAssignments ||= {};
@@ -796,6 +799,45 @@
     return { actual, target, enteredHours, attainment, averages, benchPerformance };
   }
 
+  function getFinalizedShiftPerformance(shift) {
+    if (!shift?.finalized) return null;
+    if (typeof shift.savedPerformance === "number" && Number.isFinite(shift.savedPerformance)) return shift.savedPerformance;
+    const metrics = shiftPerformance(shift, getSchedule(shift.date, shift.shift));
+    return metrics.target > 0 ? metrics.attainment : null;
+  }
+
+  function cacheFinalizedShiftPerformance(shift) {
+    if (!shift?.finalized || typeof shift.savedPerformance === "number") return false;
+    const metrics = shiftPerformance(shift, getSchedule(shift.date, shift.shift));
+    if (!metrics.target) return false;
+    shift.savedPerformance = metrics.attainment;
+    touchCell(shift, cellId(shift));
+    return true;
+  }
+
+  function previousProductionDate(dateText) {
+    const date = new Date(`${dateText}T12:00:00`);
+    date.setDate(date.getDate() - 1);
+    return localDateString(date);
+  }
+
+  function yesterdayShiftPerformance(shift) {
+    const date = previousProductionDate(shift.date);
+    const previous = state.shifts[shiftId(date, shift.shift)];
+    if (!previous) return { value: null, reason: "No saved shift was found for yesterday." };
+    if (typeof previous.savedPerformance === "number" && Number.isFinite(previous.savedPerformance)) {
+      return { value: previous.savedPerformance, reason: "" };
+    }
+    if (state.loadedShifts[previous.id] !== true) {
+      return { value: null, reason: "Open yesterday's same shift once to load its comparison." };
+    }
+    cacheFinalizedShiftPerformance(previous);
+    const metrics = shiftPerformance(previous, getSchedule(previous.date, previous.shift));
+    return metrics.target > 0
+      ? { value: metrics.attainment, reason: "" }
+      : { value: null, reason: "Yesterday's same shift has no production counts to compare." };
+  }
+
   function formatAverage(value) {
     return Number(value).toLocaleString("en-GB", { maximumFractionDigits: 1 });
   }
@@ -805,6 +847,23 @@
     const attainment = el("shiftAttainment");
     attainment.textContent = `${formatAverage(metrics.attainment)}%`;
     attainment.dataset.level = metrics.attainment >= 100 ? "green" : metrics.attainment >= 90 ? "yellow" : "red";
+    const trend = el("attainmentTrend");
+    const previousPerformance = yesterdayShiftPerformance(shift);
+    if (previousPerformance.value === null) {
+      trend.textContent = "— vs yesterday";
+      trend.dataset.direction = "unavailable";
+      trend.title = previousPerformance.reason;
+      trend.setAttribute("aria-label", previousPerformance.reason);
+    } else {
+      const delta = Math.round((metrics.attainment - previousPerformance.value) * 10) / 10;
+      const direction = delta > 0 ? "up" : delta < 0 ? "down" : "same";
+      const arrow = direction === "up" ? "↑" : direction === "down" ? "↓" : "→";
+      const deltaText = Math.abs(delta).toLocaleString("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      trend.textContent = `${arrow} ${deltaText} pp vs yesterday`;
+      trend.dataset.direction = direction;
+      trend.title = "Shift performance change in percentage points versus yesterday's same shift";
+      trend.setAttribute("aria-label", `${deltaText} percentage point ${direction === "up" ? "increase" : direction === "down" ? "decrease" : "change"} compared with yesterday's same shift`);
+    }
     el("attainmentDetail").textContent = `${formatNumber(metrics.actual)} of ${formatNumber(metrics.target)} target parts · ${metrics.enteredHours} entered ${metrics.enteredHours === 1 ? "hour" : "hours"}`;
 
     const leaders = new Set();
@@ -1410,6 +1469,7 @@
     state.loadedShifts[id] = true;
     sessionLoadedShiftIds.add(id);
     await syncLocalShiftCells(shift, rows);
+    cacheFinalizedShiftPerformance(shift);
     if (state.currentId === id) render();
   }
 
@@ -1606,7 +1666,8 @@
     const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(new Date(`${shift.date}T12:00:00`));
     const base = [shift.date, weekday, shift.shift, shiftTeamName(shift.date, shift.shift), shift.finalized ? "Yes" : "No", shift.shiftNotes || ""];
 
-    for (const bench of BENCHES) {
+    const exportBenches = PRODUCTS.flatMap((product) => benchesForProduct(shift, product));
+    for (const bench of exportBenches) {
       const product = getBenchProduct(shift, bench);
       const assignedName = getBenchAssignment(shift, bench);
       const result = getBenchResult(shift, bench);
@@ -1935,10 +1996,13 @@
       if (shift.finalized) {
         if (!window.confirm("Reopen this saved shift? The shift will be editable again.")) return;
         shift.finalized = false;
+        shift.savedPerformance = null;
       } else {
         const progress = shiftProgress(shift);
         if (!progress.complete) return;
         shift.finalized = true;
+        const metrics = shiftPerformance(shift, getSchedule(shift.date, shift.shift));
+        shift.savedPerformance = metrics.target > 0 ? metrics.attainment : null;
       }
       touchCell(shift, cellId(shift));
       addActivity(shift, shift.finalized ? "shift_finalized" : "shift_reopened", `${shift.shift} shift ${shift.finalized ? "finalized" : "reopened"}`, { wasFinalized, isFinalized: shift.finalized });
