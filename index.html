@@ -10,9 +10,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=20261203-2" />
+    <link rel="stylesheet" href="styles.css?v=20261203-3" />
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script type="module" src="app.js?v=20261203-2"></script>
+    <script type="module" src="app.js?v=20261203-4"></script>
   </head>
   <body>
     <div class="app-shell">
@@ -158,47 +158,35 @@
           <div class="task-staffing-grid">
             <div class="task-staffing-item">
               <div class="task-identity"><span class="task-name">Indirect</span><input class="operator-note task-operator-note" type="text" autocomplete="off" placeholder="Operator names" data-note-key="task:firewall" data-note-label="Indirect" aria-label="Operator names for Indirect" /></div>
-              <div class="task-operator-status">
-                <div class="operator-stepper" aria-label="Indirect operators">
-                  <button class="stepper-button" type="button" data-task-step="-1" data-task="firewall" aria-label="Remove one Indirect operator">−</button>
-                  <input class="task-count-input" type="number" min="0" max="99" step="1" inputmode="numeric" data-task-count="firewall" aria-label="Number of Indirect operators" value="0" />
-                  <button class="stepper-button" type="button" data-task-step="1" data-task="firewall" aria-label="Add one Indirect operator">+</button>
-                </div>
-                <div class="task-smoke-breaks" data-task-smoke-breaks="firewall"></div>
+              <div class="operator-stepper" aria-label="Indirect operators">
+                <button class="stepper-button" type="button" data-task-step="-1" data-task="firewall" aria-label="Remove one Indirect operator">−</button>
+                <input class="task-count-input" type="number" min="0" max="99" step="1" inputmode="numeric" data-task-count="firewall" aria-label="Number of Indirect operators" value="0" />
+                <button class="stepper-button" type="button" data-task-step="1" data-task="firewall" aria-label="Add one Indirect operator">+</button>
               </div>
             </div>
             <div class="task-staffing-item">
-              <div class="task-identity"><span class="task-name">X-ray</span><input class="operator-note task-operator-note" type="text" autocomplete="off" placeholder="Operator names" data-note-key="task:xray" data-note-label="X-ray" aria-label="Operator names for X-ray" /></div>
-              <div class="task-operator-status">
-                <div class="operator-stepper" aria-label="X-ray operators">
-                  <button class="stepper-button" type="button" data-task-step="-1" data-task="xray" aria-label="Remove one X-ray operator">−</button>
-                  <input class="task-count-input" type="number" min="0" max="99" step="1" inputmode="numeric" data-task-count="xray" aria-label="Number of X-ray operators" value="0" />
-                  <button class="stepper-button" type="button" data-task-step="1" data-task="xray" aria-label="Add one X-ray operator">+</button>
-                </div>
-                <div class="task-smoke-breaks" data-task-smoke-breaks="xray"></div>
+              <div class="task-identity"><span class="task-name">X-ray/MD</span><input class="operator-note task-operator-note" type="text" autocomplete="off" placeholder="Operator names" data-note-key="task:xray" data-note-label="X-ray/MD" aria-label="Operator names for X-ray/MD" /></div>
+              <div class="operator-stepper" aria-label="X-ray/MD operators">
+                <button class="stepper-button" type="button" data-task-step="-1" data-task="xray" aria-label="Remove one X-ray/MD operator">−</button>
+                <input class="task-count-input" type="number" min="0" max="99" step="1" inputmode="numeric" data-task-count="xray" aria-label="Number of X-ray/MD operators" value="0" />
+                <button class="stepper-button" type="button" data-task-step="1" data-task="xray" aria-label="Add one X-ray/MD operator">+</button>
               </div>
             </div>
             <div class="task-staffing-item task-fixed">
               <div class="task-identity"><span class="task-name">CS01</span><input class="operator-note task-operator-note" type="text" autocomplete="off" placeholder="Operator names" data-note-key="task:cs01" data-note-label="CS01" aria-label="Operator names for CS01" /></div>
-              <div class="task-operator-status">
-                <label class="task-fixed-toggle">
-                  <input type="checkbox" data-fixed-task="cs01" aria-label="Include 2 CS01 operators in this shift" checked />
-                  <span class="task-fixed-count">2 operators</span>
-                  <span class="task-fixed-state" data-fixed-task-state="cs01">Included</span>
-                </label>
-                <div class="task-smoke-breaks" data-task-smoke-breaks="cs01"></div>
-              </div>
+              <label class="task-fixed-toggle">
+                <input type="checkbox" data-fixed-task="cs01" aria-label="Include 2 CS01 operators in this shift" checked />
+                <span class="task-fixed-count">2 operators</span>
+                <span class="task-fixed-state" data-fixed-task-state="cs01">Included</span>
+              </label>
             </div>
             <div class="task-staffing-item task-fixed">
               <div class="task-identity"><span class="task-name">CS02</span><input class="operator-note task-operator-note" type="text" autocomplete="off" placeholder="Operator names" data-note-key="task:cs02" data-note-label="CS02" aria-label="Operator names for CS02" /></div>
-              <div class="task-operator-status">
-                <label class="task-fixed-toggle">
-                  <input type="checkbox" data-fixed-task="cs02" aria-label="Include 1 CS02 operator in this shift" checked />
-                  <span class="task-fixed-count">1 operator</span>
-                  <span class="task-fixed-state" data-fixed-task-state="cs02">Included</span>
-                </label>
-                <div class="task-smoke-breaks" data-task-smoke-breaks="cs02"></div>
-              </div>
+              <label class="task-fixed-toggle">
+                <input type="checkbox" data-fixed-task="cs02" aria-label="Include 1 CS02 operator in this shift" checked />
+                <span class="task-fixed-count">1 operator</span>
+                <span class="task-fixed-state" data-fixed-task-state="cs02">Included</span>
+              </label>
             </div>
           </div>
         </section>

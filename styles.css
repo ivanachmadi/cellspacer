@@ -204,8 +204,6 @@ h1 { font: 800 30px/1.1 "Manrope", sans-serif; letter-spacing: -.04em; margin-bo
 .task-staffing-heading p { margin: 0; color: #8b9b98; font-size: 9px; }
 .task-staffing-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .task-staffing-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 43px; padding: 6px 9px; border: 1px solid #e7edeb; border-radius: 6px; background: #fbfdfc; }
-.task-operator-status { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.task-smoke-breaks:empty { display: none; }
 .task-identity { display: grid; gap: 4px; min-width: 0; }
 .task-name { color: #456461; font-size: 10px; font-weight: 700; }
 .operator-stepper { display: flex; align-items: center; gap: 3px; }
@@ -305,13 +303,10 @@ h1 { font: 800 30px/1.1 "Manrope", sans-serif; letter-spacing: -.04em; margin-bo
 .status-cell { padding: 4px 5px; background: #fff; }
 .status-cell-stack { display: flex; flex-direction: column; align-items: center; gap: 5px; }
 .status-controls { display: flex; align-items: center; justify-content: center; gap: 7px; }
-.smoke-break-checklist { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; }
-.smoke-break-heading { color: #849590; font-size: 6px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
-.smoke-break-option { display: inline-flex; align-items: center; gap: 2px; color: #657975; font-size: 7px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.smoke-break-checklist { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.smoke-break-option { display: inline-grid; place-items: center; width: 14px; height: 14px; cursor: pointer; }
 .smoke-break-option input { width: 12px; height: 12px; margin: 0; accent-color: #518b74; }
 .smoke-break-option input:disabled { cursor: not-allowed; }
-.smoke-break-option span { min-width: 8px; }
-.task-smoke-breaks .smoke-break-checklist { justify-content: flex-end; max-width: 220px; overflow-x: auto; }
 .status-toggle { display: inline-flex; align-items: center; gap: 4px; color: #7e918e; font-size: 8px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .status-toggle input, .task-fixed-toggle input { appearance: auto; flex: 0 0 14px; width: 14px; height: 14px; margin: 0; accent-color: var(--teal); cursor: pointer; }
 .status-toggle input:disabled, .task-fixed-toggle input:disabled { cursor: not-allowed; }
@@ -482,8 +477,7 @@ h1 { font: 800 30px/1.1 "Manrope", sans-serif; letter-spacing: -.04em; margin-bo
   .task-staffing-heading p { font-size: 8px; }
   .task-staffing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .task-staffing-item { grid-template-columns: 1fr; gap: 6px; min-height: 41px; padding: 6px 7px; }
-  .task-operator-status { justify-self: end; }
-  .task-operator-status .operator-stepper, .task-operator-status .task-fixed-toggle { justify-self: end; }
+  .operator-stepper, .task-fixed-toggle { justify-self: end; }
   .operator-note { height: 22px; font-size: 8px; }
   .task-operator-note { max-width: none; }
   .bench-average-products { gap: 8px; }

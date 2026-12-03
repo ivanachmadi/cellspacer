@@ -5,7 +5,7 @@ import {
   benchesForProduct, blankShift, normalizeTaskOperatorCount, taskOperatorCount, fixedTaskIncluded, operatorEstimate,
   getBenchResult, productBenchResult, shiftProgress, goalFor, countClass, shiftPerformance,
   getFinalizedShiftPerformance, finalizeShift,
-} from "./js/board-domain.js?v=20261203-2";
+} from "./js/board-domain.js?v=20261203-3";
 import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, modelName } from "./js/device-label.js?v=20261201-2";
 
 (() => {
@@ -295,30 +295,12 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
   }
 
   function smokeBreakScopeCapacity(scope) {
-    if (scope.startsWith("bench:")) return BENCHES.includes(scope.slice(6)) ? 2 : 0;
-    if (!scope.startsWith("task:")) return 0;
-    const task = scope.slice(5);
-    if (VARIABLE_TASKS.includes(task)) return TASK_OPERATOR_LIMIT;
-    return FIXED_TASKS.find((item) => item.key === task)?.operators || 0;
-  }
-
-  function smokeBreakOperatorCount(shift, scope) {
-    if (scope.startsWith("bench:")) {
-      const bench = scope.slice(6);
-      if (!BENCHES.includes(bench) || shift.inactive[bench]) return 0;
-      return shift.singleOp[bench] ? 1 : 2;
-    }
-    if (!scope.startsWith("task:")) return 0;
-    const task = scope.slice(5);
-    if (VARIABLE_TASKS.includes(task)) return taskOperatorCount(shift, task);
-    const fixed = FIXED_TASKS.find((item) => item.key === task);
-    return fixed && fixedTaskIncluded(shift, task) ? fixed.operators : 0;
+    return scope.startsWith("bench:") && BENCHES.includes(scope.slice(6)) ? 2 : 0;
   }
 
   function smokeBreakPersonLabel(shift, scope, operatorIndex) {
-    if (scope.startsWith("bench:")) return `${getBenchAssignment(shift, scope.slice(6))} operator ${operatorIndex + 1}`;
-    const task = scope.slice(5);
-    return `${TASK_LABELS[task] || task.toUpperCase()} operator ${operatorIndex + 1}`;
+    const bench = scope.slice(6);
+    return `${getBenchAssignment(shift, bench)} operator ${operatorIndex + 1}`;
   }
 
   function smokeBreakChecklistMarkup(shift, scope, operatorCount, disabled = false) {
@@ -326,9 +308,9 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     const checkboxes = Array.from({ length: operatorCount }, (_, operatorIndex) => {
       const label = smokeBreakPersonLabel(shift, scope, operatorIndex);
       const checked = !!shift.smokeBreaks?.[scope]?.[operatorIndex];
-      return `<label class="smoke-break-option" title="Mark the smoke break used for ${safe(label)}"><input type="checkbox" data-action="smoke-break" data-scope="${safe(scope)}" data-operator-index="${operatorIndex}" aria-label="Smoke break used for ${safe(label)}" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""}><span>${operatorIndex + 1}</span></label>`;
+      return `<label class="smoke-break-option" title="Mark the break used for ${safe(label)}"><input type="checkbox" data-action="smoke-break" data-scope="${safe(scope)}" data-operator-index="${operatorIndex}" aria-label="Break used for ${safe(label)}" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""}></label>`;
     }).join("");
-    return `<div class="smoke-break-checklist" aria-label="Smoke breaks"><span class="smoke-break-heading">Smoke</span>${checkboxes}</div>`;
+    return `<div class="smoke-break-checklist" aria-label="Operator break checkboxes">${checkboxes}</div>`;
   }
 
   function cellValue(shift, key) {
@@ -421,12 +403,6 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
       for (let hour = 0; hour < schedule.length; hour += 1) keys.push(cellId(shift, bench, hour));
     }
     for (const key of NOTE_KEYS.filter((item) => item.startsWith("task:"))) keys.push(cellId(shift, key, "note"));
-    for (const task of VARIABLE_TASKS) {
-      for (let operatorIndex = 0; operatorIndex < TASK_OPERATOR_LIMIT; operatorIndex += 1) keys.push(smokeBreakCellId(shift, `task:${task}`, operatorIndex));
-    }
-    for (const task of FIXED_TASKS) {
-      for (let operatorIndex = 0; operatorIndex < task.operators; operatorIndex += 1) keys.push(smokeBreakCellId(shift, `task:${task.key}`, operatorIndex));
-    }
     return keys;
   }
 
@@ -765,11 +741,6 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
         status.textContent = included ? "Included" : "Not scheduled";
         status.classList.toggle("not-scheduled", !included);
       }
-    }
-    for (const container of document.querySelectorAll("[data-task-smoke-breaks]")) {
-      const scope = `task:${container.dataset.taskSmokeBreaks}`;
-      const operatorCount = smokeBreakOperatorCount(shift, scope);
-      container.innerHTML = smokeBreakChecklistMarkup(shift, scope, operatorCount, !!shift.finalized);
     }
   }
 
@@ -1545,6 +1516,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
   }
 
   function handleCountInput(input) {
+    delete input.dataset.arrowSelected;
     const shift = activeShift();
     if (!shift || shift.finalized) return;
     const bench = input.dataset.bench;
@@ -1614,6 +1586,71 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     }
   }
 
+  function countInputForHour(row, hourIndex) {
+    return [...row.querySelectorAll('input[data-action="count"]')]
+      .find((candidate) => Number(candidate.dataset.hour) === hourIndex && !candidate.disabled) || null;
+  }
+
+  function adjacentCountInput(input, key) {
+    const root = table.contains(input) ? table : mobileBoard;
+    const shift = activeShift();
+    if (!shift) return null;
+    const rows = [...root.querySelectorAll("[data-bench-row]")]
+      .filter((row) => !row.hidden && !row.closest("[hidden]"));
+    const rowIndex = rows.indexOf(input.closest("[data-bench-row]"));
+    const hourCount = getSchedule(shift.date, shift.shift).hours.length;
+    const currentHour = Number(input.dataset.hour);
+    if (rowIndex < 0 || !Number.isInteger(currentHour)) return null;
+
+    if (key === "ArrowUp" || key === "ArrowDown") {
+      const step = key === "ArrowUp" ? -1 : 1;
+      for (let index = rowIndex + step; index >= 0 && index < rows.length; index += step) {
+        const candidate = countInputForHour(rows[index], currentHour);
+        if (candidate) return candidate;
+      }
+      return null;
+    }
+
+    const step = key === "ArrowLeft" ? -1 : 1;
+    let benchIndex = rowIndex;
+    let hourIndex = currentHour + step;
+    while (benchIndex >= 0 && benchIndex < rows.length) {
+      while (hourIndex >= 0 && hourIndex < hourCount) {
+        const candidate = countInputForHour(rows[benchIndex], hourIndex);
+        if (candidate) return candidate;
+        hourIndex += step;
+      }
+      benchIndex += step;
+      hourIndex = step > 0 ? 0 : hourCount - 1;
+    }
+    return null;
+  }
+
+  function handleCountArrowNavigation(event) {
+    const input = event.target;
+    if (!input.matches('input[data-action="count"]')) return;
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+      delete input.dataset.arrowSelected;
+      return;
+    }
+    if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+
+    if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && input.dataset.arrowSelected !== "true") {
+      const start = input.selectionStart;
+      const end = input.selectionEnd;
+      if (start !== end) return;
+      if (event.key === "ArrowLeft" && start > 0) return;
+      if (event.key === "ArrowRight" && end < input.value.length) return;
+    }
+
+    const target = adjacentCountInput(input, event.key);
+    if (!target) return;
+    event.preventDefault();
+    target.focus();
+    target.select();
+    target.dataset.arrowSelected = "true";
+  }
+
   function csvCell(value) {
     const text = value === null || value === undefined ? "" : String(value);
     return `"${text.replace(/"/g, '""')}"`;
@@ -1676,7 +1713,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     const estimatedOperators = operatorEstimate(shift).total;
     for (const task of [
       { name: TASK_LABELS.firewall, key: "firewall", operators: taskOperatorCount(shift, "firewall") },
-      { name: "X-ray", key: "xray", operators: taskOperatorCount(shift, "xray") },
+      { name: TASK_LABELS.xray, key: "xray", operators: taskOperatorCount(shift, "xray") },
       { name: "CS01", key: "cs01", operators: fixedTaskIncluded(shift, "cs01") ? 2 : 0 },
       { name: "CS02", key: "cs02", operators: fixedTaskIncluded(shift, "cs02") ? 1 : 0 },
     ]) {
@@ -2119,7 +2156,8 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     if (!shift || shift.finalized || shiftTeamName(shift.date, shift.shift) !== "Red") return;
     const scope = input.dataset.scope || "";
     const operatorIndex = Number(input.dataset.operatorIndex);
-    const operatorCount = smokeBreakOperatorCount(shift, scope);
+    const bench = scope.startsWith("bench:") ? scope.slice(6) : "";
+    const operatorCount = BENCHES.includes(bench) && !shift.inactive[bench] ? (shift.singleOp[bench] ? 1 : 2) : 0;
     if (!Number.isInteger(operatorIndex) || operatorIndex < 0 || operatorIndex >= operatorCount || operatorIndex >= smokeBreakScopeCapacity(scope)) return;
     shift.smokeBreaks ||= {};
     shift.smokeBreaks[scope] ||= [];
@@ -2132,7 +2170,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
       if (checkbox.dataset.scope === scope && Number(checkbox.dataset.operatorIndex) === operatorIndex) checkbox.checked = next;
     }
     const person = smokeBreakPersonLabel(shift, scope, operatorIndex);
-    addActivity(shift, "smoke_break", `${person} smoke break ${next ? "marked used" : "unmarked"}`, {
+    addActivity(shift, "smoke_break", `${person} break ${next ? "marked used" : "unmarked"}`, {
       person,
       scope,
       operator: operatorIndex + 1,
@@ -2234,6 +2272,15 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
         if (event.target.matches("[data-note-key]")) logOperatorNoteChange(event.target);
       });
     }
+    for (const root of [table, mobileBoard]) {
+      root.addEventListener("keydown", handleCountArrowNavigation);
+      root.addEventListener("focusout", (event) => {
+        if (event.target.matches('input[data-action="count"]')) delete event.target.dataset.arrowSelected;
+      });
+      root.addEventListener("pointerdown", (event) => {
+        if (event.target.matches('input[data-action="count"]')) delete event.target.dataset.arrowSelected;
+      });
+    }
     table.addEventListener("focusin", (event) => { if (event.target.matches('[data-action="actual-count"]')) event.target.dataset.actualBefore = event.target.value; });
     mobileBoard.addEventListener("focusin", (event) => { if (event.target.matches('[data-action="actual-count"]')) event.target.dataset.actualBefore = event.target.value; });
     table.addEventListener("input", (event) => {
@@ -2264,7 +2311,6 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     el("taskStaffing").addEventListener("change", (event) => {
       if (event.target.matches("[data-task-count]")) updateTaskOperators(event.target.dataset.taskCount, event.target.value);
       else if (event.target.matches("[data-fixed-task]")) updateFixedTask(event.target.dataset.fixedTask, event.target.checked);
-      else if (event.target.matches('input[type="checkbox"][data-action="smoke-break"]')) handleSmokeBreakChange(event.target);
     });
     el("shiftNotes").addEventListener("focusin", () => { el("shiftNotes").dataset.noteBefore = el("shiftNotes").value; });
     el("shiftNotes").addEventListener("input", updateShiftNote);

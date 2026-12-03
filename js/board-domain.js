@@ -5,7 +5,7 @@ export const BENCHES = [
   ];
 export const PRODUCTS = ["MLA", "EMA"];
 export const VARIABLE_TASKS = ["firewall", "xray"];
-export const TASK_LABELS = { firewall: "Indirect", xray: "X-ray", cs01: "CS01", cs02: "CS02" };
+export const TASK_LABELS = { firewall: "Indirect", xray: "X-ray/MD", cs01: "CS01", cs02: "CS02" };
 export const TASK_OPERATOR_LIMIT = 99;
 export const FIXED_TASKS = [{ key: "cs01", operators: 2 }, { key: "cs02", operators: 1 }];
 export const NOTE_KEYS = [
