@@ -142,6 +142,7 @@ export const SHIFT_COLOR_ANCHOR = "2026-10-26";
       createdAt: new Date().toISOString(),
       entries: Object.fromEntries(BENCHES.map((bench) => [bench, Array(schedule.length).fill(null)])),
       actualCounts: Object.fromEntries(BENCHES.map((bench) => [bench, null])),
+      smokeBreaks: {},
       hourDisabled: Object.fromEntries(BENCHES.map((bench) => [bench, Array(schedule.length).fill(false)])),
       singleOp: Object.fromEntries(BENCHES.map((bench) => [bench, false])),
       inactive: Object.fromEntries(BENCHES.map((bench) => [bench, false])),
