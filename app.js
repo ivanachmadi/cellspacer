@@ -5,7 +5,7 @@ import {
   benchesForProduct, blankShift, normalizeTaskOperatorCount, taskOperatorCount, fixedTaskIncluded, operatorEstimate,
   getBenchResult, productBenchResult, shiftProgress, goalFor, countClass, shiftPerformance,
   getFinalizedShiftPerformance, finalizeShift,
-} from "./js/board-domain.js?v=20261201-2";
+} from "./js/board-domain.js?v=20261203-1";
 import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, modelName } from "./js/device-label.js?v=20261201-2";
 
 (() => {
@@ -20,6 +20,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
   let activityItems = [...state.activity];
   let activeFilter = "ALL";
   let benchEditMode = false;
+  let actualsColumnVisible = false;
   let client = null;
   let liveChannel = null;
   let activityChannel = null;
@@ -284,6 +285,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
   function cellId(shift, bench = null, hour = null) {
     if (bench === null) return `${shift.id}::meta`;
     if (hour === "note") return `${shift.id}::${bench}::note`;
+    if (hour === "actual") return `${shift.id}::${bench}::actual`;
     if (hour === null) return `${shift.id}::${bench}::status`;
     return `${shift.id}::${bench}::h${hour}`;
   }
@@ -311,6 +313,9 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     if (parts[2] === "note" && NOTE_KEYS.includes(bench)) {
       return { note: String(shift.notes?.[bench] || "") };
     }
+    if (parts[2] === "actual" && BENCHES.includes(bench)) {
+      return { actual: shift.actualCounts?.[bench] ?? null };
+    }
     if (parts[2] === "status") {
       return { singleOp: !!shift.singleOp[bench], inactive: !!shift.inactive[bench], assignment: getBenchAssignment(shift, bench) };
     }
@@ -332,6 +337,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
       return !!shift.singleOp[parts[1]] || !!shift.inactive[parts[1]] || getBenchAssignment(shift, parts[1]) !== defaultAssignment;
     }
     if (parts[2] === "note" && NOTE_KEYS.includes(parts[1])) return !!shift.notes?.[parts[1]];
+    if (parts[2] === "actual" && BENCHES.includes(parts[1])) return shift.actualCounts?.[parts[1]] !== null && shift.actualCounts?.[parts[1]] !== undefined;
     if (parts[2]?.startsWith("h")) {
       const index = Number(parts[2].slice(1));
       const count = shift.entries[parts[1]]?.[index];
@@ -358,6 +364,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     for (const bench of BENCHES) {
       keys.push(cellId(shift, bench));
       keys.push(cellId(shift, bench, "note"));
+      keys.push(cellId(shift, bench, "actual"));
       for (let hour = 0; hour < schedule.length; hour += 1) keys.push(cellId(shift, bench, hour));
     }
     for (const key of NOTE_KEYS.filter((item) => item.startsWith("task:"))) keys.push(cellId(shift, key, "note"));
@@ -477,6 +484,9 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     } else if (parts[2] === "note" && NOTE_KEYS.includes(parts[1])) {
       shift.notes ||= {};
       shift.notes[parts[1]] = String(value.note || "");
+    } else if (parts[2] === "actual" && BENCHES.includes(parts[1])) {
+      shift.actualCounts ||= {};
+      shift.actualCounts[parts[1]] = value.actual === null || value.actual === undefined || value.actual === "" ? null : Number(value.actual);
     } else if (parts[2] === "status" && BENCHES.includes(parts[1])) {
       shift.singleOp[parts[1]] = !!value.singleOp;
       shift.inactive[parts[1]] = !!value.inactive;
@@ -610,6 +620,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     el("emaBenchCount").textContent = benchesForProduct(shift, "EMA").length;
     el("shiftNotes").value = String(shift.shiftNotes || "");
     el("shiftNotes").disabled = !!shift.finalized;
+    renderActualsToggle();
     const team = shiftTeamName(shift.date, shift.shift);
     const teamChip = el("shiftTeam");
     teamChip.className = `shift-team-chip team-${team.toLowerCase()}`;
@@ -709,6 +720,59 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     return mobile ? `<strong class="bench-id">${assignment}</strong>` : `<span class="bench-id">${assignment}</span>`;
   }
 
+  function renderActualsToggle() {
+    const button = el("actualsToggle");
+    if (!button) return;
+    button.textContent = actualsColumnVisible ? "Hide actuals" : "Show actuals";
+    button.setAttribute("aria-pressed", String(actualsColumnVisible));
+    button.title = actualsColumnVisible ? "Hide the scanner actuals column" : "Show the scanner actuals column";
+  }
+
+  function actualComparison(shift, bench) {
+    const rawActual = shift.actualCounts?.[bench];
+    if (!shift.finalized || rawActual === null || rawActual === undefined || rawActual === "") return null;
+    const result = getBenchResult(shift, bench);
+    if (!result.complete) return null;
+    const reported = result.inactive ? 0 : Number(result.total ?? result.partialTotal ?? 0);
+    const actual = Number(rawActual);
+    if (!Number.isFinite(actual)) return null;
+    const difference = reported - actual;
+    const assignedName = getBenchAssignment(shift, bench);
+    if (difference < 0) {
+      const amount = Math.abs(difference);
+      return { difference, className: "is-missing", label: `-${formatNumber(amount)} missing`, title: `${assignedName}: ${formatNumber(amount)} missing compared to actual` };
+    }
+    if (difference > 0) {
+      return { difference, className: "is-extra", label: `+${formatNumber(difference)} extra`, title: `${assignedName}: ${formatNumber(difference)} extra compared to actual` };
+    }
+    return { difference, className: "is-matched", label: "Matched", title: `${assignedName}: reported and actual counts match` };
+  }
+
+  function updateActualVarianceDisplay(shift, bench) {
+    const comparison = actualComparison(shift, bench);
+    for (const label of document.querySelectorAll("[data-actual-variance]")) {
+      if (label.dataset.actualVariance !== bench) continue;
+      label.hidden = !comparison;
+      label.textContent = comparison?.label || "";
+      label.title = comparison?.title || "";
+      label.classList.toggle("is-missing", comparison?.className === "is-missing");
+      label.classList.toggle("is-extra", comparison?.className === "is-extra");
+      label.classList.toggle("is-matched", comparison?.className === "is-matched");
+    }
+  }
+
+  function actualVarianceMarkup(bench) {
+    return `<span class="actual-variance" data-actual-variance="${safe(bench)}" hidden></span>`;
+  }
+
+  function actualInputMarkup(shift, bench) {
+    const value = shift.actualCounts?.[bench];
+    const hidden = actualsColumnVisible ? "" : " hidden";
+    const disabled = shift.finalized ? "" : " disabled";
+    const placeholder = shift.finalized ? "—" : "Save shift first";
+    return `<td class="actual-col"${hidden}><input class="actual-count-input" type="text" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" autocomplete="off" value="${value === null || value === undefined ? "" : safe(value)}" placeholder="${placeholder}" data-action="actual-count" data-bench="${safe(bench)}" aria-label="${safe(getBenchAssignment(shift, bench))} actual scanner count, enter 0 to 99999" title="${shift.finalized ? "Final scanner count for this bench" : "Finalize the shift before entering actual scanner counts"}"${disabled}></td>`;
+  }
+
   function benchEditButton(shift) {
     const editing = benchEditMode && !shift.finalized;
     return `<button type="button" class="bench-edit-button" data-action="toggle-bench-edit" aria-pressed="${editing}" aria-label="${editing ? "Finish editing bench identities" : "Edit bench identities"}" title="${shift.finalized ? "Reopen the shift to edit bench identities" : editing ? "Finish editing" : "Edit bench identities"}" ${shift.finalized ? "disabled" : ""}>${editing ? "Done" : '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.8 2.2 13.8 4.2M2.5 13.5l2.9-.6 7.9-7.9a1.4 1.4 0 0 0-2-2l-7.9 7.9-.9 2.6Z"/></svg>'}</button>`;
@@ -720,14 +784,14 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
   }
 
   function renderTables(shift, schedule) {
-    const columns = 3 + schedule.length;
+    const columns = 4 + schedule.length;
     let html = '<colgroup><col style="width:220px"><col style="width:142px">';
     for (let i = 0; i < schedule.length; i += 1) html += '<col style="width:90px">';
-    html += `<col style="width:96px"></colgroup><thead><tr><th><div class="bench-heading"><span class="table-heading-label">BENCH / OPS NOTE</span>${benchEditButton(shift)}</div></th><th>OPERATOR STATUS</th>`;
+    html += `<col style="width:96px"><col class="actual-col" style="width:128px"${actualsColumnVisible ? "" : " hidden"}></colgroup><thead><tr><th><div class="bench-heading"><span class="table-heading-label">BENCH / OPS NOTE</span>${benchEditButton(shift)}</div></th><th>OPERATOR STATUS</th>`;
     for (const hour of schedule.hours) {
       html += `<th class="hour-col"><span class="hour-heading">Hour ${hour.index + 1}</span><span class="hour-time">${timeText(hour.from)}–${timeText(hour.to)}</span>${hour.break ? '<span class="break-label">BREAK</span>' : ""}</th>`;
     }
-    html += '<th class="total-col">SHIFT TOTAL</th></tr></thead><tbody>';
+    html += `<th class="total-col">SHIFT TOTAL</th><th class="actual-col"${actualsColumnVisible ? "" : " hidden"}>ACTUAL<br>SCANNED</th></tr></thead><tbody>`;
 
     for (const product of PRODUCTS) {
       const benches = benchesForProduct(shift, product);
@@ -738,7 +802,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
         const off = !!shift.inactive[bench];
         const assignedName = getBenchAssignment(shift, bench);
         const partialValue = result.done ? formatNumber(result.partialTotal) : "—";
-        html += `<tr class="bench-row ${off ? "off-shift" : ""}" data-product="${product}" data-bench-row="${safe(bench)}"><td class="bench-cell ${result.complete && !off ? "completed" : ""}"><div class="bench-name-line">${benchIdentityMarkup(shift, bench, disabled)}<span class="best-bench-badge" data-best-bench-badge hidden>TOP ${product}</span><span class="bench-completion" data-completion="${safe(bench)}">${off ? "OFF SHIFT" : `${result.done}/${result.required} hrs`}</span></div>${operatorNoteInput(shift, bench, assignedName, disabled, "bench-operator-note", off)}</td>`;
+        html += `<tr class="bench-row ${off ? "off-shift" : ""}" data-product="${product}" data-bench-row="${safe(bench)}"><td class="bench-cell ${result.complete && !off ? "completed" : ""}"><div class="bench-name-line">${benchIdentityMarkup(shift, bench, disabled)}<span class="best-bench-badge" data-best-bench-badge hidden>TOP ${product}</span><span class="bench-completion" data-completion="${safe(bench)}">${off ? "OFF SHIFT" : `${result.done}/${result.required} hrs`}</span></div>${actualVarianceMarkup(bench)}${operatorNoteInput(shift, bench, assignedName, disabled, "bench-operator-note", off)}</td>`;
         html += `<td class="status-cell"><div class="status-controls">${statusInput(bench, "single", !!shift.singleOp[bench], disabled || off, "1 op", assignedName)}${statusInput(bench, "inactive", off, disabled, "Off shift", assignedName)}</div></td>`;
         for (const hour of schedule.hours) {
           const count = shift.entries[bench][hour.index];
@@ -749,11 +813,11 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
           html += `<td class="count-cell"><div class="hour-control"><input class="count-input ${countClass(shift, bench, hour.index, count)}" type="text" inputmode="numeric" pattern="[0-9]{1,3}" autocomplete="off" value="${count === null ? "" : safe(count)}" placeholder="—" data-action="count" data-bench="${safe(bench)}" data-hour="${hour.index}" aria-label="${safe(assignedName)}, hour ${hour.index + 1}, target ${goalFor(shift, bench, hour.index)}, enter 0 to 999" ${disabled || off ? "disabled" : ""}><button type="button" class="hour-off-button" data-action="hour-off" data-bench="${safe(bench)}" data-hour="${hour.index}" ${disabled || off ? "disabled" : ""} aria-label="Exclude ${safe(assignedName)} hour ${hour.index + 1}" title="Exclude this hour">−</button></div></td>`;
           }
         }
-        html += `<td class="total-cell ${off || !result.done ? "pending" : ""}" data-total-bench="${safe(bench)}">${off ? "OFF" : `<span class="bench-total-value">${partialValue}</span><small class="bench-total-progress">${result.done}/${result.required} hrs</small>`}</td></tr>`;
+        html += `<td class="total-cell ${off || !result.done ? "pending" : ""}" data-total-bench="${safe(bench)}">${off ? "OFF" : `<span class="bench-total-value">${partialValue}</span><small class="bench-total-progress">${result.done}/${result.required} hrs</small>`}</td>${actualInputMarkup(shift, bench)}</tr>`;
       }
       html += `<tr class="product-total-row" data-product="${product}"><td colspan="2">${product} HOURLY TOTAL</td>`;
       for (const hour of schedule.hours) html += `<td class="product-total-hour" data-hour-total="${product}:${hour.index}">0</td>`;
-      html += `<td class="product-total-grand pending" data-grand-product="${product}">INCOMPLETE</td></tr>`;
+      html += `<td class="product-total-grand pending" data-grand-product="${product}">INCOMPLETE</td><td class="actual-col"${actualsColumnVisible ? "" : " hidden"}></td></tr>`;
     }
     html += "</tbody>";
     table.innerHTML = html;
@@ -768,7 +832,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
         const disabled = !!shift.finalized;
         const partialValue = result.done ? formatNumber(result.partialTotal) : "—";
         const assignedName = getBenchAssignment(shift, bench);
-        mobile += `<article class="mobile-bench-card ${off ? "off-shift" : ""}" data-product="${product}" data-bench-row="${safe(bench)}"><div class="mobile-bench-head"><div class="mobile-bench-info"><div class="mobile-bench-title">${benchIdentityMarkup(shift, bench, disabled, true)}<span class="best-bench-badge" data-best-bench-badge hidden>TOP ${product}</span><span data-completion="${safe(bench)}">${off ? "OFF SHIFT" : `${result.done}/${result.required} hrs`}</span></div>${operatorNoteInput(shift, bench, assignedName, disabled, "bench-operator-note", off)}</div><div class="mobile-status-controls">${statusInput(bench, "single", !!shift.singleOp[bench], disabled || off, "1 op", assignedName)}${statusInput(bench, "inactive", off, disabled, "Off shift", assignedName)}</div></div><div class="mobile-hours">`;
+        mobile += `<article class="mobile-bench-card ${off ? "off-shift" : ""}" data-product="${product}" data-bench-row="${safe(bench)}"><div class="mobile-bench-head"><div class="mobile-bench-info"><div class="mobile-bench-title">${benchIdentityMarkup(shift, bench, disabled, true)}<span class="best-bench-badge" data-best-bench-badge hidden>TOP ${product}</span><span data-completion="${safe(bench)}">${off ? "OFF SHIFT" : `${result.done}/${result.required} hrs`}</span></div>${actualVarianceMarkup(bench)}${operatorNoteInput(shift, bench, assignedName, disabled, "bench-operator-note", off)}</div><div class="mobile-status-controls">${statusInput(bench, "single", !!shift.singleOp[bench], disabled || off, "1 op", assignedName)}${statusInput(bench, "inactive", off, disabled, "Off shift", assignedName)}</div></div><div class="mobile-hours">`;
         for (const hour of schedule.hours) {
           const count = shift.entries[bench][hour.index];
           const hourOff = !!shift.hourDisabled[bench][hour.index];
@@ -780,7 +844,8 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
           }
         }
         const totalText = off ? "OFF SHIFT" : `<span class="bench-total-value">${partialValue}</span><small class="bench-total-progress">parts · ${result.done}/${result.required} hrs</small>`;
-        mobile += `</div><div class="mobile-bench-foot"><span>Shift total</span><strong class="${off || !result.done ? "pending" : ""}" data-total-bench="${safe(bench)}">${totalText}</strong></div></article>`;
+        const actualValue = shift.actualCounts?.[bench];
+        mobile += `</div><div class="mobile-bench-foot"><span>Shift total</span><strong class="${off || !result.done ? "pending" : ""}" data-total-bench="${safe(bench)}">${totalText}</strong></div><div class="mobile-actual-row"${actualsColumnVisible ? "" : " hidden"}><label for="actual-${safe(bench).replace(/\s+/g, "-")}">Actual scanned</label><input class="actual-count-input" id="actual-${safe(bench).replace(/\s+/g, "-")}" type="text" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" autocomplete="off" value="${actualValue === null || actualValue === undefined ? "" : safe(actualValue)}" placeholder="${shift.finalized ? "—" : "Save shift first"}" data-action="actual-count" data-bench="${safe(bench)}" aria-label="${safe(assignedName)} actual scanner count, enter 0 to 99999" title="${shift.finalized ? "Final scanner count for this bench" : "Finalize the shift before entering actual scanner counts"}" ${disabled ? "" : "disabled"}></div></article>`;
       }
       mobile += `<div class="mobile-hourly-totals"><strong>${product} hourly totals</strong><div class="mobile-total-grid">`;
       for (const hour of schedule.hours) {
@@ -833,6 +898,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
         }
         label.classList.toggle("pending", !result.done || result.inactive);
       }
+      updateActualVarianceDisplay(shift, bench);
     }
 
     let allProductsComplete = true;
@@ -1413,6 +1479,50 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     refreshSummaries();
   }
 
+  function handleActualCountInput(input) {
+    const shift = activeShift();
+    const bench = input.dataset.bench;
+    if (!shift?.finalized || !BENCHES.includes(bench)) return;
+    const raw = input.value;
+    if (raw !== "" && !/^\d{1,5}$/.test(raw)) return;
+    const actual = raw === "" ? null : Number(raw);
+    const previous = shift.actualCounts?.[bench] ?? null;
+    if (Object.is(previous, actual)) return;
+    shift.actualCounts ||= {};
+    shift.actualCounts[bench] = actual;
+    touchCell(shift, cellId(shift, bench, "actual"));
+    for (const matchingInput of document.querySelectorAll('[data-action="actual-count"]')) {
+      if (matchingInput.dataset.bench === bench) matchingInput.value = actual === null ? "" : String(actual);
+    }
+    updateActualVarianceDisplay(shift, bench);
+  }
+
+  function sanitizeActualInput(input) {
+    if (/^\d{0,5}$/.test(input.value)) return;
+    const shift = activeShift();
+    const current = shift?.actualCounts?.[input.dataset.bench];
+    input.value = current === null || current === undefined ? "" : String(current);
+  }
+
+  function logActualCountChange(input) {
+    const shift = activeShift();
+    if (!shift) return;
+    const beforeText = input.dataset.actualBefore;
+    delete input.dataset.actualBefore;
+    if (beforeText === undefined) return;
+    const before = beforeText === "" ? null : Number(beforeText);
+    const after = shift.actualCounts?.[input.dataset.bench] ?? null;
+    if (Object.is(before, after)) return;
+    const assignedName = getBenchAssignment(shift, input.dataset.bench);
+    const beforeLabel = before === null ? "blank" : formatNumber(before);
+    const afterLabel = after === null ? "blank" : formatNumber(after);
+    addActivity(shift, "actual_count", `${assignedName} actual scanner count: ${beforeLabel} → ${afterLabel}`, {
+      bench: assignedName,
+      from: before,
+      to: after,
+    });
+  }
+
   function sanitizeCountInput(input) {
     const raw = input.value;
     if (!/^\d{0,3}$/.test(raw)) {
@@ -1441,7 +1551,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     const schedule = getSchedule(shift.date, shift.shift);
     const headers = ["Record type", "Production date", "Weekday", "Shift", "Shift team", "Saved", "Shift notes", "Product", "Bench", "Operators", "Operator names", "Bench status", "Hours complete", "Required hours", "Shift total"];
     for (let index = 0; index < 8; index += 1) headers.push(`Hour ${index + 1} time`, `Hour ${index + 1} count`, `Hour ${index + 1} target`, `Hour ${index + 1} result`);
-    headers.push("Task", "Task operators", "Estimated shift operators", "Task operator names");
+    headers.push("Task", "Task operators", "Estimated shift operators", "Task operator names", "Actual scanned", "Reported minus actual");
     const lines = [csvLine(headers)];
     const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(new Date(`${shift.date}T12:00:00`));
     const base = [shift.date, weekday, shift.shift, shiftTeamName(shift.date, shift.shift), shift.finalized ? "Yes" : "No", shift.shiftNotes || ""];
@@ -1464,7 +1574,9 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
         hours.push(`${timeText(hour.from)}–${timeText(hour.to)}${hour.break ? " (break)" : ""}`, off || count === null || count === undefined ? "" : count, off ? "" : goalFor(shift, bench, index), off ? status : count === null || count === undefined ? "" : status);
       }
       const benchStatus = result.inactive ? "Off shift" : result.complete ? "Complete" : "Incomplete";
-      lines.push(csvLine(["Bench", ...base, product, assignedName, shift.singleOp[bench] ? "1" : "2", shift.notes?.[bench] || "", benchStatus, result.done, result.required, result.inactive ? "" : result.partialTotal, ...hours, "", "", "", ""]));
+      const comparison = actualComparison(shift, bench);
+      const actual = shift.actualCounts?.[bench] ?? "";
+      lines.push(csvLine(["Bench", ...base, product, assignedName, shift.singleOp[bench] ? "1" : "2", shift.notes?.[bench] || "", benchStatus, result.done, result.required, result.inactive ? "" : result.partialTotal, ...hours, "", "", "", "", actual, comparison?.difference ?? ""]));
     }
 
     for (const product of PRODUCTS) {
@@ -1476,8 +1588,8 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
         const hour = schedule.hours[index];
         hourlyCells.push(hour ? `${timeText(hour.from)}–${timeText(hour.to)}${hour.break ? " (break)" : ""}` : "", hour ? totals[index] : "", "", "");
       }
-      lines.push(csvLine(["Product hourly total", ...base, product, ...Array(7).fill(""), ...hourlyCells, ...Array(4).fill("")]));
-      lines.push(csvLine(["Product shift total", ...base, product, "", "", "", complete.complete ? "Complete" : "Incomplete", "", "", complete.complete ? complete.total : "", ...Array(32).fill(""), ...Array(4).fill("")]));
+      lines.push(csvLine(["Product hourly total", ...base, product, ...Array(7).fill(""), ...hourlyCells, ...Array(6).fill("")]));
+      lines.push(csvLine(["Product shift total", ...base, product, "", "", "", complete.complete ? "Complete" : "Incomplete", "", "", complete.complete ? complete.total : "", ...Array(32).fill(""), ...Array(6).fill("")]));
     }
     const estimatedOperators = operatorEstimate(shift).total;
     for (const task of [
@@ -1486,7 +1598,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
       { name: "CS01", key: "cs01", operators: fixedTaskIncluded(shift, "cs01") ? 2 : 0 },
       { name: "CS02", key: "cs02", operators: fixedTaskIncluded(shift, "cs02") ? 1 : 0 },
     ]) {
-      lines.push(csvLine(["Task staffing", ...base, "", ...Array(7).fill(""), ...Array(32).fill(""), task.name, task.operators, estimatedOperators, shift.notes?.[`task:${task.key}`] || ""]));
+      lines.push(csvLine(["Task staffing", ...base, "", ...Array(7).fill(""), ...Array(32).fill(""), task.name, task.operators, estimatedOperators, shift.notes?.[`task:${task.key}`] || "", "", ""]));
     }
     return lines.join("\r\n");
   }
@@ -1999,6 +2111,10 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
       }
     });
     el("newShiftButton").addEventListener("click", nextShift);
+    el("actualsToggle").addEventListener("click", () => {
+      actualsColumnVisible = !actualsColumnVisible;
+      render();
+    });
     for (const root of [table, mobileBoard, el("taskStaffing")]) {
       root.addEventListener("focusin", (event) => {
         if (event.target.matches("[data-note-key]")) event.target.dataset.noteBefore = event.target.value;
@@ -2010,15 +2126,25 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
         if (event.target.matches("[data-note-key]")) logOperatorNoteChange(event.target);
       });
     }
-    table.addEventListener("input", (event) => { if (event.target.matches('[data-action="count"]')) { sanitizeCountInput(event.target); handleCountInput(event.target); } });
-    mobileBoard.addEventListener("input", (event) => { if (event.target.matches('[data-action="count"]')) { sanitizeCountInput(event.target); handleCountInput(event.target); } });
+    table.addEventListener("focusin", (event) => { if (event.target.matches('[data-action="actual-count"]')) event.target.dataset.actualBefore = event.target.value; });
+    mobileBoard.addEventListener("focusin", (event) => { if (event.target.matches('[data-action="actual-count"]')) event.target.dataset.actualBefore = event.target.value; });
+    table.addEventListener("input", (event) => {
+      if (event.target.matches('[data-action="count"]')) { sanitizeCountInput(event.target); handleCountInput(event.target); }
+      else if (event.target.matches('[data-action="actual-count"]')) { sanitizeActualInput(event.target); handleActualCountInput(event.target); }
+    });
+    mobileBoard.addEventListener("input", (event) => {
+      if (event.target.matches('[data-action="count"]')) { sanitizeCountInput(event.target); handleCountInput(event.target); }
+      else if (event.target.matches('[data-action="actual-count"]')) { sanitizeActualInput(event.target); handleActualCountInput(event.target); }
+    });
     table.addEventListener("change", (event) => {
       if (event.target.matches('[data-action="count"]')) flushCountActivityForInput(event.target);
+      else if (event.target.matches('[data-action="actual-count"]')) logActualCountChange(event.target);
       else if (event.target.matches('[data-action="bench-product"], [data-action="bench-name"]')) handleBenchAssignmentChange(event.target);
       else if (event.target.matches('input[type="checkbox"][data-action]')) handleStatusChange(event.target);
     });
     mobileBoard.addEventListener("change", (event) => {
       if (event.target.matches('[data-action="count"]')) flushCountActivityForInput(event.target);
+      else if (event.target.matches('[data-action="actual-count"]')) logActualCountChange(event.target);
       else if (event.target.matches('[data-action="bench-product"], [data-action="bench-name"]')) handleBenchAssignmentChange(event.target);
       else if (event.target.matches('input[type="checkbox"][data-action]')) handleStatusChange(event.target);
     });

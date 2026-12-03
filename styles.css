@@ -237,6 +237,10 @@ h1 { font: 800 30px/1.1 "Manrope", sans-serif; letter-spacing: -.04em; margin-bo
 .board-legend .top-performer { background: #46a176; }.board-legend .on-target { background: #4f91c7; }.board-legend .near-target { background: #c9820b; }.board-legend .under-target { background: #d8585a; }.board-legend .not-entered { background: #bdc9c5; }
 .board-tools { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 9px; }
 .product-filters { display: flex; align-items: center; gap: 4px; }
+.board-tools-actions { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
+.actuals-toggle { flex: 0 0 auto; min-height: 30px; border: 1px solid #d5e2de; border-radius: 5px; padding: 0 10px; color: #39736d; background: #f7fbf9; font: 700 9px "Manrope", sans-serif; }
+.actuals-toggle:hover { border-color: #a9ccc2; background: #eff7f4; }
+.actuals-toggle:focus-visible { outline: 2px solid #b7ded4; outline-offset: 2px; }
 .filter-button { display: inline-flex; align-items: center; gap: 7px; height: 30px; border: 1px solid transparent; border-radius: 5px; padding: 0 10px; color: #809391; background: transparent; font-size: 10px; font-weight: 600; }
 .filter-button span { display: grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; color: #849592; background: #edf2f0; font-size: 9px; }
 .filter-button.active { color: #28716e; border-color: #cfe2de; background: #f2f8f6; }
@@ -245,8 +249,20 @@ h1 { font: 800 30px/1.1 "Manrope", sans-serif; letter-spacing: -.04em; margin-bo
 .completion-check { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; color: #9baaa7; background: #e8eeec; font-size: 10px; font-weight: 800; }
 .completion-note.complete { color: #3c8471; }.completion-note.complete .completion-check { color: white; background: #54a68a; }
 .desktop-board-wrap { overflow: auto; border: 1px solid var(--line-strong); border-radius: 9px; background: #fff; box-shadow: var(--shadow); }
-.production-table { width: 100%; min-width: 1180px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 10px; }
+.production-table { width: 100%; min-width: 1306px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 10px; }
 .production-table th, .production-table td { border-right: 1px solid #e7edeb; border-bottom: 1px solid #e7edeb; }
+.production-table .actual-col[hidden] { display: none !important; }
+.production-table thead th.actual-col { width: 128px; color: #54746f; background: #f5f9f7; }
+.production-table td.actual-col { padding: 4px 8px; background: #f8faf9 !important; text-align: center; }
+.actual-count-input { box-sizing: border-box; width: 88px; height: 30px; border: 1px solid #dce7e3; border-radius: 5px; padding: 0 5px; color: #315c58; background: #fff; text-align: center; font: 700 11px "DM Sans", sans-serif; }
+.actual-count-input::placeholder { color: #a5b2af; font-size: 8px; font-weight: 500; }
+.actual-count-input:focus { border-color: #7db9b1; outline: 2px solid #def0ec; }
+.actual-count-input:disabled { color: #9baaa6; background: #eef2f0; opacity: 1; -webkit-text-fill-color: #9baaa6; }
+.actual-variance { display: block; margin-top: 2px; font-size: 8px; line-height: 1.25; font-weight: 800; }
+.actual-variance[hidden] { display: none !important; }
+.actual-variance.is-missing { color: #b3323b; }
+.actual-variance.is-extra { color: #276f9b; }
+.actual-variance.is-matched { color: #347d62; }
 .production-table th:last-child, .production-table td:last-child { border-right: 0; }
 .production-table thead th { position: sticky; top: 0; z-index: 3; height: 54px; padding: 7px 4px 6px; color: #617876; background: #f8fbfa; text-align: center; font-size: 9px; font-weight: 700; }
 .production-table thead th:first-child { width: 220px; position: sticky; left: 0; z-index: 5; padding-left: 13px; text-align: left; }
@@ -481,6 +497,8 @@ h1 { font: 800 30px/1.1 "Manrope", sans-serif; letter-spacing: -.04em; margin-bo
   .board-legend { justify-content: flex-start; flex-wrap: wrap; gap: 8px 13px; margin-top: 11px; font-size: 9px; }
   .board-legend .legend-dot { width: 6px; height: 6px; }
   .board-tools { display: block; margin-bottom: 10px; }
+  .board-tools-actions { justify-content: space-between; gap: 8px; }
+  .actuals-toggle { min-height: 29px; padding: 0 8px; font-size: 9px; }
   .product-filters { margin-bottom: 8px; }
   .filter-button { height: 29px; padding: 0 8px; font-size: 9px; }
   .completion-note { font-size: 9px; }
@@ -502,6 +520,7 @@ h1 { font: 800 30px/1.1 "Manrope", sans-serif; letter-spacing: -.04em; margin-bo
   .mobile-bench-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 9px; }
   .mobile-bench-info { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
   .mobile-bench-info .bench-operator-note { width: min(158px, 100%); margin-top: 0; }
+  .mobile-bench-info .actual-variance { margin: -2px 0 0; font-size: 9px; }
   .mobile-bench-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px; }
   .mobile-bench-title strong { color: #315354; font: 700 12px "Manrope", sans-serif; }
   .mobile-bench-title span { color: #91a19e; font-size: 8px; }
@@ -537,6 +556,9 @@ h1 { font: 800 30px/1.1 "Manrope", sans-serif; letter-spacing: -.04em; margin-bo
   .mobile-bench-foot strong.pending { color: #aab7b4; font: 500 8px "DM Sans", sans-serif; }
   .mobile-bench-foot .bench-total-value { color: #426963; font: 800 10px "Manrope", sans-serif; }
   .mobile-bench-foot .bench-total-progress { margin-left: 4px; color: #8c9c99; font: 500 8px "DM Sans", sans-serif; }
+  .mobile-actual-row { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin-top: 8px; padding-top: 7px; border-top: 1px dashed #e4ebe8; color: #80938f; font-size: 9px; }
+  .mobile-actual-row[hidden] { display: none !important; }
+  .mobile-actual-row .actual-count-input { width: 105px; height: 30px; }
   .mobile-hourly-totals { padding: 10px; border-top: 1px solid #dce7e3; background: #fbfdfc; }
   .mobile-hourly-totals > strong { display: block; margin-bottom: 7px; color: #66807c; font-size: 8px; letter-spacing: .07em; text-transform: uppercase; }
   .mobile-total-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }

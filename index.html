@@ -10,9 +10,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=20261201-1" />
+    <link rel="stylesheet" href="styles.css?v=20261203-1" />
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script type="module" src="app.js?v=20261201-2"></script>
+    <script type="module" src="app.js?v=20261203-1"></script>
   </head>
   <body>
     <div class="app-shell">
@@ -211,7 +211,10 @@
               <button type="button" class="filter-button" data-filter="MLA" role="tab" aria-selected="false">MLA <span id="mlaBenchCount">16</span></button>
               <button type="button" class="filter-button" data-filter="EMA" role="tab" aria-selected="false">EMA <span id="emaBenchCount">6</span></button>
             </div>
-            <div class="completion-note" id="completionNote"><span class="completion-check">✓</span> <span>Complete every active hour to unlock final shift totals</span></div>
+            <div class="board-tools-actions">
+              <button type="button" class="actuals-toggle" id="actualsToggle" aria-pressed="false" title="Show the scanner actuals column">Show actuals</button>
+              <div class="completion-note" id="completionNote"><span class="completion-check">✓</span> <span>Complete every active hour to unlock final shift totals</span></div>
+            </div>
           </div>
 
           <div class="desktop-board-wrap">
