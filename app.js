@@ -778,14 +778,14 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     const reported = result.inactive ? 0 : Number(result.total ?? result.partialTotal ?? 0);
     const actual = Number(rawActual);
     if (!Number.isFinite(actual)) return null;
-    const difference = reported - actual;
+    const difference = actual - reported;
     const assignedName = getBenchAssignment(shift, bench);
     if (difference < 0) {
       const amount = Math.abs(difference);
-      return { difference, className: "is-missing", label: `-${formatNumber(amount)} missing`, title: `${assignedName}: ${formatNumber(amount)} missing compared to actual` };
+      return { difference, className: "is-missing", label: `-${formatNumber(amount)} missing`, title: `${assignedName}: reported count exceeds the actual scan by ${formatNumber(amount)} parts` };
     }
     if (difference > 0) {
-      return { difference, className: "is-extra", label: `+${formatNumber(difference)} extra`, title: `${assignedName}: ${formatNumber(difference)} extra compared to actual` };
+      return { difference, className: "is-extra", label: `+${formatNumber(difference)} extra`, title: `${assignedName}: actual scan exceeds the reported count by ${formatNumber(difference)} parts` };
     }
     return { difference, className: "is-matched", label: "Matched", title: `${assignedName}: reported and actual counts match` };
   }
@@ -1534,6 +1534,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
   }
 
   function handleActualCountInput(input) {
+    delete input.dataset.arrowSelected;
     const shift = activeShift();
     const bench = input.dataset.bench;
     if (!shift?.finalized || !BENCHES.includes(bench)) return;
@@ -1626,6 +1627,20 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     return null;
   }
 
+  function adjacentActualInput(input, key) {
+    const root = table.contains(input) ? table : mobileBoard;
+    const rows = [...root.querySelectorAll("[data-bench-row]")]
+      .filter((row) => !row.hidden && !row.closest("[hidden]"));
+    const rowIndex = rows.indexOf(input.closest("[data-bench-row]"));
+    if (rowIndex < 0) return null;
+    const step = key === "ArrowUp" || key === "ArrowLeft" ? -1 : 1;
+    for (let index = rowIndex + step; index >= 0 && index < rows.length; index += step) {
+      const candidate = rows[index].querySelector('input[data-action="actual-count"]');
+      if (candidate && !candidate.disabled) return candidate;
+    }
+    return null;
+  }
+
   function handleCountArrowNavigation(event) {
     const input = event.target;
     if (!input.matches('input[data-action="count"]')) return;
@@ -1644,6 +1659,31 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     }
 
     const target = adjacentCountInput(input, event.key);
+    if (!target) return;
+    event.preventDefault();
+    target.focus();
+    target.select();
+    target.dataset.arrowSelected = "true";
+  }
+
+  function handleActualArrowNavigation(event) {
+    const input = event.target;
+    if (!input.matches('input[data-action="actual-count"]')) return;
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+      delete input.dataset.arrowSelected;
+      return;
+    }
+    if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+
+    if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && input.dataset.arrowSelected !== "true") {
+      const start = input.selectionStart;
+      const end = input.selectionEnd;
+      if (start !== end) return;
+      if (event.key === "ArrowLeft" && start > 0) return;
+      if (event.key === "ArrowRight" && end < input.value.length) return;
+    }
+
+    const target = adjacentActualInput(input, event.key);
     if (!target) return;
     event.preventDefault();
     target.focus();
@@ -1670,7 +1710,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     const schedule = getSchedule(shift.date, shift.shift);
     const headers = ["Record type", "Production date", "Weekday", "Shift", "Shift team", "Saved", "Shift notes", "Product", "Bench", "Operators", "Operator names", "Bench status", "Hours complete", "Required hours", "Shift total"];
     for (let index = 0; index < 8; index += 1) headers.push(`Hour ${index + 1} time`, `Hour ${index + 1} count`, `Hour ${index + 1} target`, `Hour ${index + 1} result`);
-    headers.push("Task", "Task operators", "Estimated shift operators", "Task operator names", "Actual scanned", "Reported minus actual");
+    headers.push("Task", "Task operators", "Estimated shift operators", "Task operator names", "Actual scanned", "Actual minus reported");
     const lines = [csvLine(headers)];
     const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(new Date(`${shift.date}T12:00:00`));
     const base = [shift.date, weekday, shift.shift, shiftTeamName(shift.date, shift.shift), shift.finalized ? "Yes" : "No", shift.shiftNotes || ""];
@@ -2274,11 +2314,12 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     }
     for (const root of [table, mobileBoard]) {
       root.addEventListener("keydown", handleCountArrowNavigation);
+      root.addEventListener("keydown", handleActualArrowNavigation);
       root.addEventListener("focusout", (event) => {
-        if (event.target.matches('input[data-action="count"]')) delete event.target.dataset.arrowSelected;
+        if (event.target.matches('input[data-action="count"], input[data-action="actual-count"]')) delete event.target.dataset.arrowSelected;
       });
       root.addEventListener("pointerdown", (event) => {
-        if (event.target.matches('input[data-action="count"]')) delete event.target.dataset.arrowSelected;
+        if (event.target.matches('input[data-action="count"], input[data-action="actual-count"]')) delete event.target.dataset.arrowSelected;
       });
     }
     table.addEventListener("focusin", (event) => { if (event.target.matches('[data-action="actual-count"]')) event.target.dataset.actualBefore = event.target.value; });
