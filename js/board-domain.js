@@ -12,6 +12,7 @@ export const NOTE_KEYS = [
     ...BENCHES,
     ...VARIABLE_TASKS.map((task) => `task:${task}`),
     ...FIXED_TASKS.map((task) => `task:${task.key}`),
+    ...FIXED_TASKS.map((task) => `task:${task.key}:break-cover`),
   ];
 export const SHIFT_ORDER = ["AM", "PM", "Nights"];
 export const SHIFT_COLOR_ANCHOR = "2026-10-26";

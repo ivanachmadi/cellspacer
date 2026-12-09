@@ -5,7 +5,7 @@ import {
   benchesForProduct, blankShift, normalizeTaskOperatorCount, taskOperatorCount, fixedTaskIncluded, operatorEstimate,
   getBenchResult, productBenchResult, shiftProgress, goalFor, countClass, shiftPerformance,
   getFinalizedShiftPerformance, finalizeShift,
-} from "./js/board-domain.js?v=20261203-3";
+} from "./js/board-domain.js?v=20261209-2";
 import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, modelName } from "./js/device-label.js?v=20261201-2";
 
 (() => {
@@ -711,7 +711,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
       const key = input.dataset.noteKey;
       input.value = String(shift.notes?.[key] || "");
       const benchOff = BENCHES.includes(key) && !!shift.inactive[key];
-      const taskKey = key.startsWith("task:") ? key.slice(5) : "";
+      const taskKey = key.startsWith("task:") ? key.slice(5).split(":")[0] : "";
       const taskOff = VARIABLE_TASKS.includes(taskKey)
         ? taskOperatorCount(shift, taskKey) === 0
         : FIXED_TASKS.some((task) => task.key === taskKey) && !fixedTaskIncluded(shift, taskKey);
@@ -1710,7 +1710,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     const schedule = getSchedule(shift.date, shift.shift);
     const headers = ["Record type", "Production date", "Weekday", "Shift", "Shift team", "Saved", "Shift notes", "Product", "Bench", "Operators", "Operator names", "Bench status", "Hours complete", "Required hours", "Shift total"];
     for (let index = 0; index < 8; index += 1) headers.push(`Hour ${index + 1} time`, `Hour ${index + 1} count`, `Hour ${index + 1} target`, `Hour ${index + 1} result`);
-    headers.push("Task", "Task operators", "Estimated shift operators", "Task operator names", "Actual scanned", "Actual minus reported");
+    headers.push("Task", "Task operators", "Estimated shift operators", "Task operator names", "Break cover", "Actual scanned", "Actual minus reported");
     const lines = [csvLine(headers)];
     const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(new Date(`${shift.date}T12:00:00`));
     const base = [shift.date, weekday, shift.shift, shiftTeamName(shift.date, shift.shift), shift.finalized ? "Yes" : "No", shift.shiftNotes || ""];
@@ -1735,7 +1735,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
       const benchStatus = result.inactive ? "Off shift" : result.complete ? "Complete" : "Incomplete";
       const comparison = actualComparison(shift, bench);
       const actual = shift.actualCounts?.[bench] ?? "";
-      lines.push(csvLine(["Bench", ...base, product, assignedName, shift.singleOp[bench] ? "1" : "2", shift.notes?.[bench] || "", benchStatus, result.done, result.required, result.inactive ? "" : result.partialTotal, ...hours, "", "", "", "", actual, comparison?.difference ?? ""]));
+      lines.push(csvLine(["Bench", ...base, product, assignedName, shift.singleOp[bench] ? "1" : "2", shift.notes?.[bench] || "", benchStatus, result.done, result.required, result.inactive ? "" : result.partialTotal, ...hours, "", "", "", "", actual, comparison?.difference ?? "", ""]));
     }
 
     for (const product of PRODUCTS) {
@@ -1747,8 +1747,8 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
         const hour = schedule.hours[index];
         hourlyCells.push(hour ? `${timeText(hour.from)}–${timeText(hour.to)}${hour.break ? " (break)" : ""}` : "", hour ? totals[index] : "", "", "");
       }
-      lines.push(csvLine(["Product hourly total", ...base, product, ...Array(7).fill(""), ...hourlyCells, ...Array(6).fill("")]));
-      lines.push(csvLine(["Product shift total", ...base, product, "", "", "", complete.complete ? "Complete" : "Incomplete", "", "", complete.complete ? complete.total : "", ...Array(32).fill(""), ...Array(6).fill("")]));
+      lines.push(csvLine(["Product hourly total", ...base, product, ...Array(7).fill(""), ...hourlyCells, ...Array(7).fill("")]));
+      lines.push(csvLine(["Product shift total", ...base, product, "", "", "", complete.complete ? "Complete" : "Incomplete", "", "", complete.complete ? complete.total : "", ...Array(32).fill(""), ...Array(7).fill("")]));
     }
     const estimatedOperators = operatorEstimate(shift).total;
     for (const task of [
@@ -1757,7 +1757,7 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
       { name: "CS01", key: "cs01", operators: fixedTaskIncluded(shift, "cs01") ? 2 : 0 },
       { name: "CS02", key: "cs02", operators: fixedTaskIncluded(shift, "cs02") ? 1 : 0 },
     ]) {
-      lines.push(csvLine(["Task staffing", ...base, "", ...Array(7).fill(""), ...Array(32).fill(""), task.name, task.operators, estimatedOperators, shift.notes?.[`task:${task.key}`] || "", "", ""]));
+      lines.push(csvLine(["Task staffing", ...base, "", ...Array(7).fill(""), ...Array(32).fill(""), task.name, task.operators, estimatedOperators, shift.notes?.[`task:${task.key}`] || "", shift.notes?.[`task:${task.key}:break-cover`] || "", "", ""]));
     }
     return lines.join("\r\n");
   }
@@ -1818,7 +1818,8 @@ import { deviceKind, deviceOperatingSystem, browserName, modelFromUserAgent, mod
     delete input.dataset.noteBefore;
     if (previous === undefined || previous === current) return;
     const label = input.dataset.noteLabel || input.dataset.noteKey;
-    addActivity(shift, "operator_note", `Operator names updated for ${label}`, { item: label });
+    const isBreakCover = input.dataset.noteType === "break-cover";
+    addActivity(shift, isBreakCover ? "break_cover" : "operator_note", `${isBreakCover ? "Break cover" : "Operator names"} updated for ${label}`, { item: label });
   }
 
   function downloadCsv(filename, content) {
